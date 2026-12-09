@@ -1,1 +1,32 @@
-*{box-sizing:border-box}body{margin:0;font-family:system-ui,sans-serif;color:#17333e;background:#f0f5f6}main{min-height:100dvh;display:grid;place-items:center;padding:24px}.panel{background:white;border:1px solid #d9e4e7;border-radius:16px;padding:32px;width:min(100%,420px);box-shadow:0 12px 40px #18333e0d}header{text-align:center;margin-bottom:32px}.logo{display:inline-grid;place-items:center;background:#0e7490;color:white;border-radius:14px;width:56px;height:56px;font-size:42px;font-weight:600}h1{font-size:26px;margin:12px 0 0}h2{font-size:20px}p,footer{color:#536970}form{display:grid;gap:12px}label{font-size:14px;font-weight:600}input,button{font:inherit;padding:12px;border:1px solid #aabfc5;border-radius:8px}button{background:#0e7490;color:white;border:none;cursor:pointer;margin-top:8px;width:100%}button:disabled{opacity:.55;cursor:default}input:focus-visible,button:focus-visible{outline:3px solid #38bdf8;outline-offset:2px}.error{color:#b42318}footer{text-align:center;font-size:12px;margin-top:30px}
+/* Layout only. Material's official prebuilt theme owns component appearance. */
+* { box-sizing: border-box; }
+html, body { margin: 0; min-height: 100%; }
+body { font-family: Roboto, sans-serif; background: var(--mat-sys-surface); color: var(--mat-sys-on-surface); }
+app-root { display: block; min-height: 100dvh; }
+h1,h2,h3 { overflow-wrap: anywhere; }
+.auth-page { min-height: 100dvh; display: grid; place-items: center; padding: 16px; }
+.auth-card { width: min(100%, 440px); }
+.auth-content { display: grid; gap: 16px; padding-top: 16px; }
+.auth-form { display: grid; gap: 8px; }
+.auth-form mat-form-field { width: 100%; }
+.error-message { color: var(--mat-sys-error); }
+.shell { min-height: 100dvh; }
+.shell-toolbar { display: flex; gap: 8px; position: sticky; top: 0; z-index: 5; }
+.toolbar-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.shell-container { min-height: calc(100dvh - 64px); }
+.shell-nav { width: 240px; max-width: 85vw; }
+.page-content { padding: 16px; min-width: 0; }
+.page-content > h1 { margin-top: 0; }
+.demo-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+.demo-grid > * { min-width: 0; }
+.demo-stack { display: grid; gap: 12px; padding-top: 12px; }
+.demo-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.demo-fields { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit,minmax(min(100%,240px),1fr)); }
+.demo-fields mat-form-field { width: 100%; }
+.table-scroll { overflow-x: auto; max-width: 100%; }
+.table-scroll table { min-width: 620px; width: 100%; }
+.number { text-align: right; font-variant-numeric: tabular-nums; }
+.full-span { grid-column: 1 / -1; }
+@media (min-width: 600px) { .page-content { padding: 24px; } .demo-grid { grid-template-columns: repeat(2,minmax(0,1fr)); } }
+@media (min-width: 1440px) { .demo-grid { grid-template-columns: repeat(3,minmax(0,1fr)); } }
+@media (min-width: 1920px) { .demo-grid { grid-template-columns: repeat(4,minmax(0,1fr)); } }
