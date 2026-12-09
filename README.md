@@ -1,5 +1,7 @@
 # Data Salud Perú
 
-Plataforma independiente de inteligencia de negocios para el sector privado de salud peruano.
+Inteligencia de negocios para el sector privado de salud peruano.
 
-V0.1: autenticación, Angular, Fastify y PostgreSQL. Los módulos de mercado, competencia, inversión y abastecimiento se incorporarán posteriormente.
+V0.1.0: Angular, Fastify, PostgreSQL y autenticación. Sin módulos de negocio todavía.
+
+[Guía de despliegue Easypanel](docs/easypanel.md)
