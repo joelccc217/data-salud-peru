@@ -1,4 +1,4 @@
-/* Layout and semantic selection only; official Material components retain their theme. */
+/* Layout and semantic selection; tokens come from the central Material theme. */
 :host{display:block;min-width:0;font-size:1rem;line-height:1.45}
 .market-page,.market-detail{display:grid;gap:12px;min-width:0}
 .market-header,.market-actions,.market-period,.market-pane-head,.market-focus-head{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center}
@@ -45,3 +45,13 @@
 /* Mapa de calor: --heat va de 0 a 1 según la celda mayor de la matriz. */
 .market-heat{background:color-mix(in srgb,var(--mat-sys-primary) calc(var(--heat,0)*35%),transparent)}
 .market-chart{height:200px;width:100%}
+
+/* Separate filters, KPIs and analysis without oversized cards or duplicated sections. */
+.market-controls { background: var(--mat-sys-surface); border: 1px solid var(--mat-sys-outline-variant); padding: 12px; border-radius: 9px; }
+.market-kpis { background: var(--mat-sys-surface); border: 1px solid var(--mat-sys-outline-variant); border-radius: 9px; padding: 12px; }
+.market-kpi strong { font-size: 1.5rem; }
+.market-scroll th { background: var(--mat-sys-surface-container-low); }
+.market-focus-head { padding-bottom: 8px; border-bottom: 1px solid var(--mat-sys-outline-variant); }
+.market-month[aria-pressed=true] { color: var(--mat-sys-on-secondary-container); }
+.market-note { line-height: 1.5; }
+@media(min-width:1050px){.market-master{position:sticky;top:64px}}

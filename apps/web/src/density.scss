@@ -1,3 +1,60 @@
-// Densidad compacta oficial de Material 3. Solo densidad: color y tipografía siguen en azure-blue.css.
+// Single design-token entry point. Material 3 supplies all component behavior.
 @use '@angular/material' as mat;
-html { @include mat.theme((density: -2)); }
+
+html {
+  color-scheme: light;
+  @include mat.theme((density: -2));
+  @include mat.theme-overrides((
+    primary: #00875f,
+    on-primary: #ffffff,
+    primary-container: #e5f5ed,
+    on-primary-container: #004b36,
+    secondary: #365c4d,
+    on-secondary: #ffffff,
+    secondary-container: #e5f5ed,
+    on-secondary-container: #14543d,
+    tertiary: #49606b,
+    on-tertiary: #ffffff,
+    tertiary-container: #e6eef1,
+    on-tertiary-container: #243c46,
+    background: #f7f8fa,
+    on-background: #18221e,
+    surface: #ffffff,
+    surface-dim: #e1e5e8,
+    surface-bright: #ffffff,
+    surface-container-lowest: #ffffff,
+    surface-container-low: #f7f8fa,
+    surface-container: #f0f2f3,
+    surface-container-high: #e9edef,
+    surface-container-highest: #e1e5e8,
+    surface-variant: #e9edef,
+    on-surface: #18221e,
+    on-surface-variant: #4d5b55,
+    outline: #77857e,
+    outline-variant: #e1e5e8,
+    surface-tint: #00875f,
+    inverse-surface: #25342d,
+    inverse-on-surface: #f7f8fa,
+    inverse-primary: #80dbb4,
+    primary-fixed: #e5f5ed,
+    primary-fixed-dim: #a5ddc3,
+    on-primary-fixed: #004b36,
+    on-primary-fixed-variant: #14543d
+  ));
+  @include mat.button-overrides((
+    filled-container-shape: 7px,
+    outlined-container-shape: 7px,
+    protected-container-shape: 7px,
+    text-container-shape: 7px
+  ));
+  @include mat.card-overrides((
+    outlined-container-shape: 9px,
+    outlined-container-color: #ffffff,
+    elevated-container-shape: 9px
+  ));
+  @include mat.dialog-overrides((container-shape: 12px));
+  @include mat.table-overrides((
+    background-color: #ffffff,
+    row-item-outline-color: #e1e5e8
+  ));
+}
