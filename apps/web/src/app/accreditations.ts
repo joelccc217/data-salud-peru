@@ -14,7 +14,6 @@ import {MatTableModule} from '@angular/material/table';
 import {MatPaginatorModule,PageEvent} from '@angular/material/paginator';
 import {MatSortModule,Sort} from '@angular/material/sort';
 import {MatProgressBarModule} from '@angular/material/progress-bar';
-import {MatTabsModule} from '@angular/material/tabs';
 import {MatIconModule} from '@angular/material/icon';
 type Summary={kind:string;filename:string;rows:number;total:number;declared:number|null};
 type Snapshot={id:string;region:string;province:string;district:string;year:number;filters:Record<string,string>;data_as_of:string;created_at:string;summaries:Summary[];warnings:string[]};
@@ -37,7 +36,7 @@ const reports:Record<string,{label:string;columns:string[]}>={
  nivel:{label:'Nivel de establecimiento',columns:['region','nivel','acreditaciones','acreditados']},
  region:{label:'Resumen regional',columns:['region','periodo','acreditaciones']}
 };
-@Component({selector:'app-accreditations',standalone:true,imports:[FormsModule,DecimalPipe,MatButtonModule,MatCardModule,MatFormFieldModule,MatInputModule,MatSelectModule,MatCheckboxModule,MatTableModule,MatPaginatorModule,MatSortModule,MatProgressBarModule,MatTabsModule,MatIconModule],templateUrl:'./accreditations.html'})
+@Component({selector:'app-accreditations',standalone:true,imports:[FormsModule,DecimalPipe,MatButtonModule,MatCardModule,MatFormFieldModule,MatInputModule,MatSelectModule,MatCheckboxModule,MatTableModule,MatPaginatorModule,MatSortModule,MatProgressBarModule,MatIconModule],templateUrl:'./accreditations.html'})
 export class Accreditations implements OnInit {
  date=displayDate;month=monthLabel;
  @Input() admin=false;
