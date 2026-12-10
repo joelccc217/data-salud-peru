@@ -1,7 +1,6 @@
-@if(!uploadOnly){<h1>Acreditaciones de salud</h1>}
+@if(!uploadOnly && admin){<h1>Acreditaciones de salud</h1>}
 <p>Fuente: exportaciones QlikView de SUSALUD. Las acreditaciones no equivalen necesariamente a atenciones realizadas; los acreditados no son sumables entre periodos.</p>
-<mat-tab-group>
- @if(!uploadOnly){<mat-tab label="Explorador">
+@if(!uploadOnly){
   <section class="demo-stack">
    <mat-card appearance="outlined"><mat-card-content class="demo-stack">
     <div class="demo-fields">
@@ -29,7 +28,7 @@
        @for(col of columns;track col){
         <ng-container [matColumnDef]="col"><th mat-header-cell *matHeaderCellDef [mat-sort-header]="col">{{labels[col]}}</th><td mat-cell *matCellDef="let row">@if(col==='acreditaciones'||col==='acreditados'){<span class="number">{{row[col]===null?'—':(row[col] | number:'1.0-0')}}</span>}@else{ {{col==='fecha'?date(row[col]):col==='periodo'?month(row[col]):(row[col] || '—')}} }</td></ng-container>
        }
-       <tr mat-header-row *matHeaderRowDef="columns"></tr><tr mat-row *matRowDef="let row; columns: columns"></tr>
+       <tr mat-header-row *matHeaderRowDef="columns; sticky: true"></tr><tr mat-row *matRowDef="let row; columns: columns"></tr>
        <tr *matNoDataRow><td [attr.colspan]="columns.length">{{loading?'Cargando…':'Sin resultados'}}</td></tr>
       </table>
      </div>
@@ -38,8 +37,8 @@
     @if(snapshot;as s){<mat-card appearance="outlined"><mat-card-header><mat-card-title>Validación del corte</mat-card-title></mat-card-header><mat-card-content><ul>@for(w of s.warnings;track $index){<li>{{w}}</li>}</ul></mat-card-content></mat-card>}
    }
   </section>
- </mat-tab>}
- @if(admin){<mat-tab label="Importar Excel">
+ }
+ @if(admin){
   <section class="demo-stack">
    <mat-card appearance="outlined"><mat-card-header><mat-card-title>Nueva descarga QlikView</mat-card-title></mat-card-header><mat-card-content class="demo-stack">
     <p>Selecciona los nueve reportes de una misma ubicación y periodo. No mezcles descargas con filtros diferentes. Deja distrito vacío si la descarga es provincial; deja provincia y distrito vacíos si es regional. Escribe NACIONAL (o deja región vacía) si la descarga es de todo el país. Una descarga más reciente reemplaza a las anteriores de las mismas IPRESS en la vista consolidada; nunca se suman.</p>
@@ -79,5 +78,4 @@
     </mat-card-content></mat-card>
    }
   </section>
- </mat-tab>}
-</mat-tab-group>
+ }
