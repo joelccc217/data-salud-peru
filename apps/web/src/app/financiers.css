@@ -1,0 +1,29 @@
+/* Layout only: the official Angular Material theme owns component appearance. */
+:host { display:block; min-width:0; }
+.fin-section { display:grid; gap:16px; padding-block:16px; min-width:0; }
+.fin-heading { display:flex; flex-wrap:wrap; align-items:flex-start; justify-content:space-between; gap:8px 16px; }
+.fin-heading > div { flex:1 1 260px; min-width:0; }
+.fin-heading h2 { margin:0 0 4px; font-size:1.25rem; font-weight:500; }
+.fin-note { margin:0; font-size:.875rem; color:var(--mat-sys-on-surface-variant); }
+.fin-filters { display:grid; gap:0 12px; grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr)); align-items:start; }
+.fin-split,.fin-profile { display:grid; grid-template-columns:minmax(0,1fr); gap:16px; align-items:start; min-width:0; }
+.fin-split > *, .fin-profile > * { min-width:0; }
+.fin-card-content { padding-top:16px; }
+.fin-kpis { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,140px),1fr)); gap:16px; margin-bottom:16px; }
+.fin-kpis > div { display:grid; gap:4px; }
+.fin-kpis strong { font-size:1.45rem; font-weight:500; font-variant-numeric:tabular-nums; }
+.fin-kpis small { color:var(--mat-sys-on-surface-variant); }
+.fin-table-scroll { overflow:auto; max-height:60vh; max-width:100%; }
+.fin-table-scroll table { width:100%; }
+.fin-rank { min-width:350px; }
+.fin-name { max-width:100%; white-space:normal; text-align:left; }
+.fin-selected { vertical-align:middle; }
+.fin-bar { display:grid; gap:6px; margin-block:12px; }
+.fin-bar-label { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:baseline; gap:4px 12px; }
+.fin-bar-label span { flex:1 1 180px; overflow-wrap:anywhere; }
+.fin-bar-label strong { font-variant-numeric:tabular-nums; font-size:.875rem; }
+.fin-detail-search { width:min(100%,340px); }
+.fin-matrix th { min-width:130px; }
+.fin-matrix th:first-child { min-width:180px; }
+@media(min-width:1280px){ .fin-split { grid-template-columns:minmax(370px, 2fr) minmax(0,3fr); } }
+@media(min-width:1920px){ .fin-split { grid-template-columns:minmax(420px, 1fr) minmax(0,2fr); } }
