@@ -16,13 +16,14 @@ import {Accreditations} from './accreditations';
 import {CommercialMonthImport} from './commercial-month-import';
 import {BusinessClassifications} from './business-classifications';
 import {ProductionImport} from './production-import';
+import {MasterCatalogs} from './master-catalogs';
 import {displayDate,parseDate} from './date-format';
 import {UrlState} from './url-state';
 import {ErrorNotice} from './error-notice';
-const tabs=['resumen','importaciones','archivos','auditoria','almacenamiento','nueva-carga','grupos','subcoberturas','produccion','fuentes'];
+const tabs=['resumen','importaciones','archivos','auditoria','almacenamiento','nueva-carga','grupos','subcoberturas','produccion','fuentes','catalogos'];
 @Component({standalone:true,imports:[FormsModule,MatDialogModule,MatButtonModule,MatFormFieldModule,MatInputModule],template:`<h2 mat-dialog-title>Cambiar estado del corte</h2><mat-dialog-content><p>La desactivación conserva archivos y registros, pero los retira del análisis.</p><mat-form-field appearance="outline"><mat-label>Motivo</mat-label><textarea matInput [(ngModel)]="reason" maxlength="500"></textarea></mat-form-field></mat-dialog-content><mat-dialog-actions align="end"><button mat-button mat-dialog-close>Cancelar</button><button mat-flat-button [disabled]="reason.trim().length<3" [mat-dialog-close]="reason.trim()">Confirmar</button></mat-dialog-actions>`})
 class StatusDialog{reason='';}
-@Component({selector:'app-data-center',standalone:true,imports:[FormsModule,DatePipe,DecimalPipe,JsonPipe,MatButtonModule,MatCardModule,MatTabsModule,MatTableModule,MatFormFieldModule,MatInputModule,MatPaginatorModule,MatProgressBarModule,MatDialogModule,ErrorNotice,Accreditations,BusinessClassifications,CommercialMonthImport,ProductionImport],templateUrl:'./data-center.html'})
+@Component({selector:'app-data-center',standalone:true,imports:[FormsModule,DatePipe,DecimalPipe,JsonPipe,MatButtonModule,MatCardModule,MatTabsModule,MatTableModule,MatFormFieldModule,MatInputModule,MatPaginatorModule,MatProgressBarModule,MatDialogModule,ErrorNotice,Accreditations,BusinessClassifications,CommercialMonthImport,ProductionImport,MasterCatalogs],templateUrl:'./data-center.html'})
 export class DataCenter implements OnInit{
  private http=inject(HttpClient);private dialog=inject(MatDialog);private url=inject(UrlState);
  overview:any=null;imports:any[]=[];files:any[]=[];audit:any[]=[];selected:any=null;event:any=null;

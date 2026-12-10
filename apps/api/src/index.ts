@@ -1,4 +1,5 @@
 import Fastify from 'fastify';
+import {masterCatalogRoutes} from './master-catalog-routes.js';
 import {commercialRoutes} from './commercial-groups.js';
 import {businessRoutes} from './business-market.js';
 import {dataCenterRoutes} from './data-center.js';
@@ -108,4 +109,5 @@ marketRoutes(app,db);
 businessRoutes(app,db);
 commercialRoutes(app,db);
 productionRoutes(app,db);
+masterCatalogRoutes(app,db);
 await app.listen({host:'0.0.0.0',port:3000});

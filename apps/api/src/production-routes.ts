@@ -106,7 +106,7 @@ export function productionRoutes(app:FastifyInstance,db:pg.Pool){
   const [tot,rank,dx,demo,period,cov]=await Promise.all([
    db.query(`SELECT coalesce(sum(atendidos),0)::text AS total,count(DISTINCT m.ipress_code)::int AS ipress ${base}`,params),
    db.query(`SELECT m.ipress_code AS code,n.name,n.sector,n.categoria,n.distrito,sum(atendidos)::int AS total ${base} JOIN ${names} n ON n.ipress_code=m.ipress_code GROUP BY 1,2,3,4,5 ORDER BY total DESC LIMIT 500`,params),
-   db.query(`SELECT m.cie10 AS code,c.name,sum(atendidos)::int AS total ${base} LEFT JOIN cie10 c ON c.code=m.cie10 GROUP BY 1,2 ORDER BY total DESC LIMIT 100`,params),
+   db.query(`SELECT m.cie10 AS code,coalesce(mc.name,c.name) AS name,sum(atendidos)::int AS total ${base} LEFT JOIN cie10 c ON c.code=m.cie10 LEFT JOIN master_catalog_rows mc ON mc.kind='cie10' AND mc.match_code=replace(upper(m.cie10),'.','') GROUP BY 1,2 ORDER BY total DESC LIMIT 100`,params),
    db.query(`SELECT sexo,grupo_edad,sum(atendidos)::int AS total ${base} GROUP BY 1,2 ORDER BY 1,2`,params),
    db.query(`SELECT to_char(i.period,'YYYY-MM') AS period,sum(atendidos)::int AS total ${base} JOIN production_imports i ON i.id=m.import_id GROUP BY 1 ORDER BY 1`,params),
    coverage]);
