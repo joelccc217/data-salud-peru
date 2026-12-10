@@ -53,12 +53,13 @@ export class Financiers implements OnChanges,OnDestroy{
   if(!m.has(this.selected))this.selected=this.allRanking[0]?.name??'';
   this.detailOptions=[...opts].sort((a,b)=>b[1]-a[1]).map(x=>x[0]);
   if(resetColumns){
-   const preferred=this.kind==='subcobertura'?this.detailOptions.filter(x=>/consulta ambulatoria|chequeo|emergencia medica/.test(normalize(x))).slice(0,5):[];
+   const exact=['consulta ambulatoria','chequeo odontologico','emergencia medica'];
+   const preferred=this.kind==='subcobertura'?[...new Set([...exact.flatMap(label=>this.detailOptions.filter(x=>normalize(x)===label)),...this.detailOptions.filter(x=>/consulta ambulatoria|chequeo|emergencia medica/.test(normalize(x)))])].slice(0,5):[];
    this.chosen=preferred.length?preferred:this.detailOptions.slice(0,5);
   }
   this.rankPage=0;this.matrixPage=0;this.filter();this.profile();
  }
- filter(){const q=normalize(this.search);this.rankRows=this.allRanking.filter(x=>normalize(x.name).includes(q));this.rankPage=0;if(this.rankRows.length&&!this.rankRows.some(r=>r.name===this.selected)){this.selected=this.rankRows[0].name;this.detailSearch='';this.profile();}this.buildMatrix();}
+ filter(){const q=normalize(this.search);this.rankRows=this.allRanking.filter(x=>normalize(x.name).includes(q));this.rankPage=0;if(!this.rankRows.some(r=>r.name===this.selected)){this.selected=this.rankRows[0]?.name??'';this.detailSearch='';this.profile();}this.buildMatrix();}
  choose(name:string){this.selected=name;this.detailSearch='';this.profile();}
  profile(){
   const get=(kind:Kind):Detail[]=>{const rr=this.rows.filter(x=>x.kind===kind&&x.name===this.selected),t=rr.reduce((a,b)=>a+Number(b.total),0);return rr.map(x=>({detail:x.detail,total:Number(x.total),share:this.percent(Number(x.total),t)})).sort((a,b)=>b.total-a.total||a.detail.localeCompare(b.detail,'es'));};
