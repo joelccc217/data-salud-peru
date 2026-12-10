@@ -1,6 +1,11 @@
 # Sistema de diseño v1
 
-Angular Material 20, tema oficial Material 3 Azure/Blue, Roboto, Material Icons. No hay tema propio ni componentes visuales de terceros. La sección Componentes disponible tras login es el catálogo de referencia; ejemplos ficticios.
+Angular Material 20, tema oficial Material 3 Azure/Blue con densidad -2, Roboto, Material Icons. No hay tema propio de color. Única biblioteca visual adicional: ECharts (modular, vía ngx-echarts) para gráficos.
+
+## Visualización
+- Rankings: barra proporcional al primer valor bajo el nombre; el % exacto queda en su columna.
+- Matrices: mapa de calor con `color-mix` sobre `--mat-sys-primary` (máximo 35 %) para mantener el contraste del texto.
+- Series mensuales: barras ECharts; los meses sin reporte quedan vacíos y los botones de mes siguen disponibles para teclado. La sección Componentes disponible tras login es el catálogo de referencia; ejemplos ficticios.
 
 ## Responsive
 Base móvil: una columna, menú superpuesto; a partir de 600 px dos columnas; a partir de 960 px navegación lateral persistente; 1440 px tres columnas; 1920 px cuatro columnas. Las tablas analíticas ocupan todo el ancho disponible y desplazan horizontalmente solo su región. Login de ancho limitado. Validar también 2560 px.
