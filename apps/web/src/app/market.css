@@ -1,0 +1,16 @@
+/* Layout only. Components retain official Angular Material appearance. */
+:host { display:block; min-width:0; }
+.market-page { display:grid; gap:12px; min-width:0; }
+.market-header { display:flex; flex-wrap:wrap; align-items:flex-start; justify-content:space-between; gap:12px 24px; }
+.market-header > div { flex:1 1 260px; min-width:0; }
+.market-header h1 { margin:0 0 6px; font-size:1.5rem; font-weight:500; }
+.market-header p,.market-note { margin:0; font-size:.875rem; color:var(--mat-sys-on-surface-variant); }
+.market-cut { flex:1 1 280px; max-width:420px; min-width:0; }
+.market-filter-content { padding-top:12px; }
+.market-filters { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,160px),1fr)); gap:0 12px; align-items:start; }
+.market-filters mat-form-field { width:100%; min-width:0; }
+.market-filter-actions { display:flex; flex-wrap:wrap; align-items:center; gap:8px 16px; }
+.market-kpis { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr)); gap:12px; }
+.market-kpis > * { min-width:0; }
+.market-page .demo-stack { min-width:0; }
+@media(min-width:1280px){ .market-header h1 { font-size:1.75rem; } }
