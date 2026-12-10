@@ -1,0 +1,56 @@
+import {Component,OnInit,inject} from '@angular/core';
+import {HttpClient,HttpParams} from '@angular/common/http';
+import {FormsModule} from '@angular/forms';
+import {DecimalPipe} from '@angular/common';
+import {firstValueFrom} from 'rxjs';
+import {MatButtonModule} from '@angular/material/button';
+import {MatCardModule} from '@angular/material/card';
+import {MatProgressBarModule} from '@angular/material/progress-bar';
+import {MatIconModule} from '@angular/material/icon';
+@Component({selector:'app-morbidity-explorer',standalone:true,imports:[FormsModule,DecimalPipe,MatButtonModule,MatCardModule,MatProgressBarModule,MatIconModule],styleUrls:['./field-intelligence.css'],template:`
+<section class="field-page"><header><h1>Explorador de morbilidad</h1><p>SUSALUD B2 · consultas ambulatorias · atendidos reportados, no pacientes únicos.</p></header>
+@if(busy){<mat-progress-bar mode="indeterminate"/>}@if(error){<p class="error-message" role="alert">{{error}}</p>}
+<mat-card appearance="outlined"><mat-card-content><div class="field-controls">
+<label>Región<select [(ngModel)]="region" (change)="changeRegion()" [disabled]="busy">@for(r of regions;track r.code){<option [value]="r.code">{{r.name}}</option>}</select></label>
+<label>Desde<select [(ngModel)]="from" [disabled]="busy">@for(m of periods;track m){<option [value]="m">{{m}}</option>}</select></label>
+<label>Hasta<select [(ngModel)]="to" [disabled]="busy">@for(m of periods;track m){<option [value]="m">{{m}}</option>}</select></label>
+<label>Sector<select [(ngModel)]="sector" [disabled]="busy"><option value="">Todos</option>@for(s of sectors;track s){<option [value]="s">{{s}}</option>}</select></label>
+<label>Grupo comercial<select [(ngModel)]="group" [disabled]="busy"><option value="">Todos los diagnósticos</option>@for(g of groups;track g.id){<option [value]="g.id">{{g.name}}</option>}</select></label>
+<button mat-flat-button (click)="apply()" [disabled]="busy||!region||!from||!to">Aplicar</button></div>
+@if(admin){<button mat-button (click)="editing=!editing">Crear / actualizar grupo personalizado</button>@if(editing){<div class="field-controls"><label>Nombre<input [(ngModel)]="groupName" maxlength="100"></label><label>Prefijos CIE10 separados por coma<input [(ngModel)]="prefixes" placeholder="M54, M17, M16"></label><button mat-stroked-button (click)="saveGroup()" [disabled]="busy||!groupName.trim()||!prefixes.trim()">Guardar grupo</button></div><small>El mismo nombre actualiza el grupo. Los grupos pueden solaparse; no se suman entre sí.</small>}}
+</mat-card-content></mat-card>
+@if(result){<mat-card appearance="outlined"><mat-card-content>
+<div class="field-controls"><div><small>Atendidos de la selección</small><h2>{{result.totals.total|number}}</h2></div><div><small>Diagnósticos distintos cruzados con CIE10</small><h2>{{result.totals.matched_diagnoses|number}} / {{result.totals.diagnoses|number}}</h2></div><div><small>Atendidos con código reconocido</small><h2>{{coverage|number:'1.1-1'}}%</h2></div></div>
+<p>{{applied}} · {{parentLabel||'Sin selección adicional'}}</p>
+<div class="table-scroll"><table><thead><tr><th>Mes</th><th>Atendidos</th><th>Evolución</th></tr></thead><tbody>@for(m of result.periods;track m){<tr><td>{{m}}</td><td>{{monthTotal(m)===null?'—':(monthTotal(m)|number)}}</td><td style="min-width:120px"><span style="display:block;height:10px;background:var(--mat-sys-primary,#006c4c);border-radius:3px" [style.width.%]="monthBar(m)"></span></td></tr>}</tbody></table></div>
+<small>Solo se muestran meses con archivo activo. Un guion significa que no hay hechos reportados para la selección, no cero confirmado.</small>
+</mat-card-content></mat-card>
+<mat-card appearance="outlined"><mat-card-content><div class="field-controls"><label>Ver por<select [(ngModel)]="dimension" (change)="load(0)" [disabled]="busy">@for(d of dimensions;track d.key){<option [value]="d.key">{{d.label}}</option>}</select></label>@if(parentKey){<button mat-stroked-button (click)="clearParent()" [disabled]="busy">Quitar foco ×</button>}<button mat-button (click)="exportCsv()" [disabled]="busy">CSV página</button></div>
+<small>Selecciona una fila para cambiar el foco. Puedes cambiar el nivel del detalle sin perder ese foco.</small>
+<div class="table-scroll"><table><thead><tr><th>{{dimensionLabel}}</th><th>Total</th>@for(m of result.periods;track m){<th>{{m}}</th>}</tr></thead><tbody>@for(r of result.rows;track r.key){<tr><td><button mat-button (click)="focus(r)" [disabled]="busy">{{label(r)}}</button>@if(dimension==='diagnosis'||dimension==='ipress'){<small> {{r.key}}</small>}</td><td>{{r.total|number}}</td>@for(m of result.periods;track m){<td>{{r.months[m]===undefined?'—':(r.months[m]|number)}}</td>}</tr>}</tbody></table></div>
+@if(!result.rows.length){<p>No hay registros para esta selección.</p>}
+<div class="field-controls"><button mat-button (click)="load(page-1)" [disabled]="busy||page===0">Anterior</button><span>Página {{page+1}}</span><button mat-button (click)="load(page+1)" [disabled]="busy||!result.more">Siguiente</button></div>
+</mat-card-content></mat-card>}
+@if(!regions.length&&!busy){<p>No hay archivos B2 activos. Carga producción SUSALUD desde Centro de datos.</p>}
+</section>`})
+export class MorbidityExplorer implements OnInit{
+ private http=inject(HttpClient);
+ admin=false;regions:{code:string;name:string}[]=[];imports:any[]=[];periods:string[]=[];sectors:string[]=[];groups:any[]=[];chapters:any[]=[];
+ region='';from='';to='';sector='';group='';dimension='chapter';parentDimension='';parentKey='';parentLabel='';page=0;
+ busy=false;error='';result:any=null;applied='';editing=false;groupName='';prefixes='';
+ dimensions=[{key:'chapter',label:'Familia por letra CIE10'},{key:'diagnosis',label:'Diagnóstico'},{key:'ipress',label:'IPRESS'},{key:'district',label:'Distrito'},{key:'sector',label:'Sector'},{key:'sex',label:'Sexo'},{key:'age',label:'Grupo de edad'}];
+ get dimensionLabel(){return this.dimensions.find(x=>x.key===this.dimension)?.label??'';}
+ get coverage(){return Number(this.result?.totals.total)?100*Number(this.result.totals.matched)/Number(this.result.totals.total):0;}
+ async ngOnInit(){this.busy=true;try{const [x,u]=await Promise.all([firstValueFrom(this.http.get<any>('/api/morbilidad/config')),firstValueFrom(this.http.get<any>('/api/auth/me'))]);this.admin=u.role==='admin';this.imports=x.imports;this.groups=x.groups;this.sectors=x.sectors;this.chapters=x.chapters;this.regions=[...new Map<string,{code:string;name:string}>(this.imports.map(r=>[r.code,{code:r.code,name:r.name}])).values()];this.region=this.regions.find(r=>r.code==='16')?.code??this.regions[0]?.code??'';this.setPeriods();}catch(e:any){this.error=e.error?.message??'No se pudo consultar morbilidad';}finally{this.busy=false;}if(this.region)await this.apply();}
+ private setPeriods(){this.periods=[...new Set<string>(this.imports.filter(r=>r.code===this.region).map(r=>r.month))].sort();this.from=this.periods[0]??'';this.to=this.periods.at(-1)??'';if(this.periods.length>36)this.from=this.periods.at(-36)!;}
+ changeRegion(){this.setPeriods();this.result=null;this.parentKey='';this.parentDimension='';this.parentLabel='';}
+ apply(){this.parentKey='';this.parentDimension='';this.parentLabel='';return this.load(0);}
+ clearParent(){return this.apply();}
+ label(r:any){if(this.dimension==='chapter')return this.chapters.find(c=>c.code===r.key)?.label??r.label;if(this.dimension==='sex')return r.key==='1'?'Masculino':r.key==='2'?'Femenino':r.key;if(this.dimension==='age')return ['','<1','1–4','5–9','10–14','15–19','20–24','25–29','30–34','35–39','40–44','45–49','50–54','55–59','60–64','65+'][Number(r.key)]??r.key;return r.label;}
+ focus(r:any){this.parentLabel=this.label(r);this.parentKey=r.key;this.parentDimension=this.dimension;this.dimension=this.dimension==='diagnosis'?'ipress':'diagnosis';return this.load(0);}
+ async load(page:number){if(this.busy)return;this.busy=true;this.error='';this.result=null;try{const params=new HttpParams({fromObject:{region:this.region,from:this.from,to:this.to,sector:this.sector,group:this.group,dimension:this.dimension,parentDimension:this.parentDimension,parentKey:this.parentKey,page:String(page)}});this.result=await firstValueFrom(this.http.get<any>('/api/morbilidad/explore',{params}));this.page=page;this.applied=this.from+' a '+this.to+' · '+(this.sector||'Todos los sectores');}catch(e:any){this.error=e.error?.message??'No se pudo consultar';}finally{this.busy=false;}}
+ monthTotal(m:string){return this.result?.monthly.find((r:any)=>r.month===m)?.total??null;}
+ monthBar(m:string){const max=Math.max(1,...(this.result?.monthly??[]).map((r:any)=>Number(r.total)));return 100*Number(this.monthTotal(m)??0)/max;}
+ async saveGroup(){if(this.busy)return;this.busy=true;this.error='';try{const g=await firstValueFrom(this.http.post<any>('/api/morbilidad/groups',{name:this.groupName,prefixes:this.prefixes.split(',').map(s=>s.trim()).filter(Boolean)}));this.groups=[...this.groups.filter(x=>x.id!==g.id),g].sort((a,b)=>a.name.localeCompare(b.name));this.group=g.id;this.editing=false;}catch(e:any){this.error=e.error?.message??'No se pudo guardar';return;}finally{this.busy=false;}await this.apply();}
+ exportCsv(){if(!this.result)return;const quote=(v:unknown)=>'"'+String(v??'').replace(/^[=+\-@\t\r]/,"'$&").replace(/"/g,'""')+'"';const lines=[['Código','Descripción','Total',...this.result.periods],...this.result.rows.map((r:any)=>[r.key,this.label(r),r.total,...this.result.periods.map((m:string)=>r.months[m]??'')])];const url=URL.createObjectURL(new Blob(['\uFEFF',lines.map(r=>r.map(quote).join(';')).join('\r\n')],{type:'text/csv;charset=utf-8'}));const a=document.createElement('a');a.href=url;a.download='morbilidad-'+this.region+'-'+this.from+'-'+this.to+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
+}
