@@ -1,13 +1,13 @@
 # Reglas del proyecto
 
-- Angular Material 20 y Angular CDK son las únicas bibliotecas de componentes visuales. Tema oficial precompilado azure-blue.css sin modificaciones de color ni tipografía. Roboto e iconos Material.
-- Densidad compacta oficial: `src/density.scss` aplica `mat.theme((density: -2))`. Ajustar densidad solo ahí, con la API de Material.
+- Angular Material 20 y Angular CDK son las únicas bibliotecas de componentes visuales. Tema Material 3 Esmeralda, basado en azure-blue.css y personalizado solo mediante APIs públicas de Sass en `src/density.scss`. Roboto e iconos Material.
+- Densidad compacta oficial: `src/density.scss` aplica `mat.theme((density: -2))`. Ajustar densidad, colores y formas solo ahí, con las APIs públicas de Material.
 - Gráficos: ECharts mediante ngx-echarts, con imports modulares registrados en `src/app/charts.ts` (no importar `echarts` completo). Colores tomados de los tokens `--mat-sys-*` con `token()`. Todo gráfico tiene una tabla o controles accesibles equivalentes y no inventa valores: un mes sin reporte es un hueco, no cero.
 - Las vistas pesadas se cargan con `@defer` en app.html para mantener el bundle inicial pequeño.
-- No PrimeNG, Bootstrap, Tailwind, temas personalizados ni overrides de estilos internos Material, ::ng-deep o !important.
-- CSS propio solo para layout, espaciado, comportamiento responsive y semántica; utilizar tokens oficiales si se necesita color.
+- No PrimeNG, Bootstrap, Tailwind, temas por módulo ni overrides de estilos internos Material, ::ng-deep o !important.
+- CSS propio solo para layout, espaciado, comportamiento responsive y semántica; utilizar los tokens semánticos del tema central si se necesita color.
 - Mobile first: probar 360, 600, 960, 1280, 1920 y 2560 px; contenido analítico sin max-width global; tablas con scroll local; formularios con ancho legible.
-- Reutilizar shell y patrones del catálogo Componentes. Añadir ejemplos funcionales antes de generalizar patrones nuevos. No alterar autenticación o infraestructura para cambios visuales.
+- Reutilizar shell estilo Easypanel y patrones del catálogo Componentes. Añadir ejemplos funcionales antes de generalizar patrones nuevos. No alterar autenticación o infraestructura para cambios visuales.
 - No publicar secretos ni datos privados. Ejecutar npm run build en apps/web antes de merge.
 
 ## Fechas y lectura
