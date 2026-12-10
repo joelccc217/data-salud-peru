@@ -18,4 +18,10 @@
  <ng-container matColumnDef="date"><th mat-header-cell *matHeaderCellDef mat-sort-header>Fecha</th><td mat-cell *matCellDef="let r">{{r.date | date:'dd-MM-yyyy'}}</td></ng-container>
  <tr mat-header-row *matHeaderRowDef="columns"></tr><tr mat-row *matRowDef="let row; columns: columns"></tr><tr *matNoDataRow><td [attr.colspan]="columns.length">No se encontraron resultados.</td></tr>
  </table></div><mat-paginator [pageSize]="5" [pageSizeOptions]="[5,10,25]" aria-label="Paginación de reactivos"></mat-paginator></mat-card-content></mat-card>
+ <mat-card appearance="outlined" class="full-span"><mat-card-header><mat-card-title>Estados de carga y error</mat-card-title><mat-card-subtitle>Esqueleto en la primera carga · datos atenuados al actualizar · error con reintento</mat-card-subtitle></mat-card-header><mat-card-content class="demo-stack">
+ <mat-radio-group class="demo-actions" [(ngModel)]="demoState" aria-label="Estado de ejemplo"><mat-radio-button value="skeleton">Primera carga</mat-radio-button><mat-radio-button value="refreshing">Actualizando</mat-radio-button><mat-radio-button value="error">Error</mat-radio-button></mat-radio-group>
+ @if(demoState==='skeleton'){<app-loading-skeleton label="Ejemplo de carga"/>}
+ @if(demoState==='refreshing'){<mat-progress-bar mode="indeterminate"/><p class="is-refreshing">Los datos anteriores siguen visibles hasta que llega la respuesta.</p>}
+ @if(demoState==='error'){<app-error-notice message="No se pudo consultar el mercado." (retry)="notify('Reintentando con los mismos filtros')"/>}
+ </mat-card-content></mat-card>
 </div>

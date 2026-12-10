@@ -68,3 +68,10 @@ table[mat-table] tr.market-selected:hover td { background: transparent; }
 :where(a,button,[tabindex]):focus-visible { outline: 2px solid var(--mat-sys-primary); outline-offset: 2px; }
 @media(min-width: 960px) { .page-content { padding: 20px 24px; } .shell-toolbar { padding-inline: 20px; } }
 @media(prefers-reduced-motion: reduce) { .shell-toolbar { scroll-behavior: auto; } }
+
+/* Estados de carga y error compartidos. */
+.is-refreshing { opacity: .55; transition: opacity .15s ease-in; }
+@media (prefers-reduced-motion: reduce) { .is-refreshing { transition: none; } }
+.error-notice { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; color: var(--mat-sys-error); }
+.error-notice > mat-icon { flex: none; }
+.error-notice > span { flex: 1 1 200px; }

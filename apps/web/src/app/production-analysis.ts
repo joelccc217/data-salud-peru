@@ -15,6 +15,9 @@ import {NgxEchartsDirective,provideEchartsCore} from 'ngx-echarts';
 import type {EChartsCoreOption} from 'echarts/core';
 import {monthLabel} from './date-format';
 import {echarts,token} from './charts';
+import {UrlState} from './url-state';
+import {ErrorNotice} from './error-notice';
+import {LoadingSkeleton} from './loading-skeleton';
 
 type Kind='B2'|'C2'|'D2'|'E';
 type Imp={kind:Kind;period:string;region_code:string;region:string;active:boolean};
@@ -31,12 +34,12 @@ export const services:{kind:Kind;label:string;unit:string;field:'consultas'|'eme
 export const ageGroups=['<1','1–4','5–9','10–14','15–19','20–24','25–29','30–34','35–39','40–44','45–49','50–54','55–59','60–64','65+'];
 const statusLabel:Record<Status,string>={reporto:'Con dato',NE_0001:'NE_0001',NE_0002:'NE_0002'};
 
-@Component({selector:'app-production-analysis',standalone:true,imports:[FormsModule,DecimalPipe,MatButtonModule,MatCardModule,MatFormFieldModule,MatSelectModule,MatTableModule,MatProgressBarModule,MatIconModule,MatButtonToggleModule,NgxEchartsDirective],providers:[provideEchartsCore({echarts})],templateUrl:'./production-analysis.html',styleUrls:['./market.css','./production-analysis.css']})
+@Component({selector:'app-production-analysis',standalone:true,imports:[FormsModule,DecimalPipe,MatButtonModule,MatCardModule,MatFormFieldModule,MatSelectModule,MatTableModule,MatProgressBarModule,MatIconModule,MatButtonToggleModule,NgxEchartsDirective,ErrorNotice,LoadingSkeleton],providers:[provideEchartsCore({echarts})],templateUrl:'./production-analysis.html',styleUrls:['./market.css','./production-analysis.css']})
 export class ProductionAnalysis implements OnInit,OnDestroy{
- private http=inject(HttpClient);private seq=0;private detailSeq=0;
+ private http=inject(HttpClient);private url=inject(UrlState);private alive=true;private seq=0;private detailSeq=0;
  services=services;ages=ageGroups;month=monthLabel;statusLabel=statusLabel;
  regions:{code:string;name:string}[]=[];periods:string[]=[];region='';from='';to='';sector='PRIVADO';sectors:string[]=[];
- kind:Kind='B2';ipress='';busy=false;detailBusy=false;error='';detailError='';ready=false;
+ kind:Kind='B2';detailKind:Kind='B2';ipress='';busy=false;detailBusy=false;error='';detailError='';ready=false;
  panorama:Panorama|null=null;cross:Cross[]=[];accreditationMonths=0;summary:Summary|null=null;applied='';
  kpis:{kind:Kind;label:string;unit:string;value:number;regional:number;share:number|null;reported:number;listed:number}[]=[];
  rankRows:(Cross&{value:number|null;share:number|null})[]=[];sectorRows:{sector:string;total:number;share:number}[]=[];
@@ -49,7 +52,7 @@ export class ProductionAnalysis implements OnInit,OnDestroy{
  get selectedName(){return this.cross.find(c=>c.code===this.ipress)?.name??'';}
  get scopeLabel(){return (this.sector?this.sectorName(this.sector):'Todos los sectores')+' · '+(this.regions.find(r=>r.code===this.region)?.name??'');}
  get demoTotal(){return this.demoRows.reduce((a,r)=>a+(r.men??0)+(r.women??0),0);}
- get detailTotal():number|null{const s=this.summary;if(!s)return null;if(this.kind==='E'){const t=(s.byType??[]).reduce((a,x)=>a+x.partos,0);return (s.byType??[]).length?t:null;}return s.rank.length?Number(s.total):null;}
+ get detailTotal():number|null{const s=this.summary;if(!s)return null;if(this.detailKind==='E'){const t=(s.byType??[]).reduce((a,x)=>a+x.partos,0);return (s.byType??[]).length?t:null;}return s.rank.length?Number(s.total):null;}
  get cesareanRate(){const t=(this.summary?.byType??[]).filter(x=>x.tipo_parto>0),n=t.reduce((a,x)=>a+x.partos,0);return n?100*(t.find(x=>x.tipo_parto===2)?.partos??0)/n:null;}
  get unspecifiedBirths(){return (this.summary?.byType??[]).find(x=>x.tipo_parto===0)?.partos??0;}
  sectorName(s:string){return s==='PRIVADO'?'Privado':s.charAt(0)+s.slice(1).toLowerCase();}
@@ -57,37 +60,47 @@ export class ProductionAnalysis implements OnInit,OnDestroy{
  statusText(v:unknown){return typeof v==='string'&&v in statusLabel?statusLabel[v as Status]:'No listada';}
  rate(c:Cross){return c.partos_tipados?100*(c.cesareas??0)/c.partos_tipados:null;}
 
- async ngOnInit(){
+ async ngOnInit(){await this.init();}
+ /** Región, rango, sector, servicio e IPRESS se leen de la URL (recarga o enlace compartido). */
+ async init(){
+  this.busy=true;this.error='';const q=this.url.params();
   try{
    const imports=(await firstValueFrom(this.http.get<Imp[]>('/api/produccion/imports'))).filter(i=>i.active);
    const rs=new Map<string,string>();for(const i of imports)rs.set(i.region_code,i.region);
    this.regions=[...rs.entries()].map(([code,name])=>({code,name})).sort((a,b)=>a.name.localeCompare(b.name,'es'));
-   this.region=this.regions.find(r=>r.code==='16')?.code??this.regions[0]?.code??'';
+   const region=q.get('region');this.region=this.regions.find(r=>r.code===region)?.code??this.regions.find(r=>r.code==='16')?.code??this.regions[0]?.code??'';
    this.periods=[...new Set(imports.map(i=>i.period))].sort();
-   this.from=this.to=this.periods.at(-1)??'';
-   if(this.region)await this.load();
-  }catch(e:any){this.error=e.error?.message??'No se pudo consultar la producción cargada.';}
+   const from=q.get('desde')??'',to=q.get('hasta')??'';this.from=this.to=this.periods.at(-1)??'';
+   if(this.periods.includes(from)&&this.periods.includes(to)){this.from=from<=to?from:to;this.to=from<=to?to:from;}
+   const sector=q.get('sector');if(sector)this.sector=sector==='todos'?'':sector;
+   const kind=q.get('servicio');if(services.some(s=>s.kind===kind))this.kind=kind as Kind;
+   if(this.region)await this.load(q.get('ipress')??'');
+  }catch(e:any){if(this.alive)this.error=e.error?.message??'No se pudo consultar la producción cargada.';}
+  finally{if(!this.region)this.busy=false;}
  }
- ngOnDestroy(){this.seq++;this.detailSeq++;}
+ retry(){return this.regions.length?this.load(this.ipress):this.init();}
+ private syncUrl(){if(this.alive&&this.ready)this.url.patch({region:this.region,desde:this.from,hasta:this.to,sector:this.sector||'todos',servicio:this.kind,ipress:this.ipress});}
+ ngOnDestroy(){this.alive=false;this.seq++;this.detailSeq++;}
  changeRange(){if(this.from&&this.to&&this.from>this.to)[this.from,this.to]=[this.to,this.from];void this.load();}
 
- async load(){
-  const seq=++this.seq;this.busy=true;this.error='';this.ipress='';
+ /** Mantiene visibles los datos anteriores (atenuados) mientras llega la respuesta. */
+ async load(ipress=''){
+  const seq=++this.seq;this.busy=true;this.error='';
   const p=new HttpParams().set('from',this.from).set('to',this.to).set('region',this.region);
   try{
    const [pan,cross]=await Promise.all([
     firstValueFrom(this.http.get<Panorama&{}>('/api/produccion/panorama',{params:p})),
     firstValueFrom(this.http.get<{rows:Cross[];accreditationMonths:number}>('/api/produccion/cruce',{params:p.set('sector',this.sector)}))]);
    if(seq!==this.seq)return;
-   this.panorama=pan;this.cross=cross.rows;this.accreditationMonths=cross.accreditationMonths;
+   this.panorama=pan;this.cross=cross.rows;this.ipress=cross.rows.some(c=>c.code===ipress)?ipress:'';this.accreditationMonths=cross.accreditationMonths;
    this.sectors=[...new Set(pan.totals.map(t=>t.sector).concat(pan.status.map(s=>s.sector)))].sort((a,b)=>a==='PRIVADO'?-1:b==='PRIVADO'?1:a.localeCompare(b,'es'));
    this.applied=this.from===this.to?this.month(this.from):this.month(this.from)+' – '+this.month(this.to);
-   this.buildOverview();this.ready=true;await this.loadDetail();
+   this.buildOverview();this.ready=true;this.busy=false;this.syncUrl();await this.loadDetail();
   }catch(e:any){if(seq===this.seq)this.error=e.error?.message??'No se pudo consultar la producción.';}
   finally{if(seq===this.seq)this.busy=false;}
  }
- selectKind(k:Kind){this.kind=k;this.buildOverview();void this.loadDetail();}
- selectIpress(code:string){this.ipress=this.ipress===code?'':code;void this.loadDetail();}
+ selectKind(k:Kind){this.kind=k;this.buildOverview();this.syncUrl();void this.loadDetail();}
+ selectIpress(code:string){this.ipress=this.ipress===code?'':code;this.syncUrl();void this.loadDetail();}
 
  private buildOverview(){
   const pan=this.panorama!;const inSector=(s:string)=>!this.sector||s===this.sector;
@@ -110,17 +123,17 @@ export class ProductionAnalysis implements OnInit,OnDestroy{
  }
 
  async loadDetail(){
-  const seq=++this.detailSeq;this.detailBusy=true;this.detailError='';this.summary=null;
+  const seq=++this.detailSeq,kind=this.kind;this.detailBusy=true;this.detailError='';
   const p=new HttpParams().set('kind',this.kind).set('from',this.from).set('to',this.to).set('region',this.region).set('sector',this.sector).set('ipress',this.ipress);
-  try{const s=await firstValueFrom(this.http.get<Summary>('/api/produccion/resumen',{params:p}));if(seq!==this.detailSeq)return;this.summary=s;this.buildDetail();}
-  catch(e:any){if(seq===this.detailSeq)this.detailError=e.error?.message??'No se pudo consultar el detalle.';}
+  try{const s=await firstValueFrom(this.http.get<Summary>('/api/produccion/resumen',{params:p}));if(seq!==this.detailSeq)return;this.summary=s;this.detailKind=kind;this.buildDetail();}
+  catch(e:any){if(seq===this.detailSeq)this.summary=null;if(seq===this.detailSeq)this.detailError=e.error?.message??'No se pudo consultar el detalle.';}
   finally{if(seq===this.detailSeq)this.detailBusy=false;}
  }
 
  private buildDetail(){
   const s=this.summary!,primary=token('--mat-sys-primary','#006c4c'),second=token('--mat-sys-tertiary','#3d6373'),text=token('--mat-sys-on-surface-variant','#44474e'),grid=token('--mat-sys-outline-variant','#c4c6d0');
   const fmt=new Intl.NumberFormat('es-PE');
-  if(this.kind==='E'){
+  if(this.detailKind==='E'){
    this.birthRows=s.rank.map(r=>({code:r.code,name:r.name,total:r.total,cesareas:r.cesareas??0,rate:r.typed?100*(r.cesareas??0)/r.typed:0}));
    const top=this.birthRows.slice(0,12);
    this.birthChart={animation:false,grid:{left:8,right:32,top:8,bottom:4,containLabel:true},tooltip:{trigger:'axis',axisPointer:{type:'shadow'},valueFormatter:(v:number)=>v.toFixed(1)+' %'},

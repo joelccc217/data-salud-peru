@@ -27,7 +27,9 @@ import {CurrencyPipe,DatePipe} from '@angular/common';
 @Component({standalone:true,imports:[MatDialogModule,MatButtonModule],template:`<h2 mat-dialog-title>Confirmación de ejemplo</h2><mat-dialog-content>Esta acción es una demostración. No modifica datos reales.</mat-dialog-content><mat-dialog-actions align="end"><button mat-button mat-dialog-close>Cancelar</button><button mat-flat-button [mat-dialog-close]="true">Aceptar</button></mat-dialog-actions>`})
 class DemoDialog {}
 
-@Component({selector:'app-showcase',standalone:true,providers:[provideNativeDateAdapter()],imports:[FormsModule,CurrencyPipe,DatePipe,MatButtonModule,MatCardModule,MatFormFieldModule,MatInputModule,MatSelectModule,MatCheckboxModule,MatSlideToggleModule,MatRadioModule,MatIconModule,MatTableModule,MatSortModule,MatPaginatorModule,MatTabsModule,MatProgressBarModule,MatProgressSpinnerModule,MatSnackBarModule,MatDialogModule,MatTooltipModule,MatChipsModule,MatExpansionModule,MatDatepickerModule],templateUrl:'./showcase.html'})
+import {ErrorNotice} from './error-notice';
+import {LoadingSkeleton} from './loading-skeleton';
+@Component({selector:'app-showcase',standalone:true,providers:[provideNativeDateAdapter()],imports:[FormsModule,CurrencyPipe,DatePipe,MatButtonModule,MatCardModule,MatFormFieldModule,MatInputModule,MatSelectModule,MatCheckboxModule,MatSlideToggleModule,MatRadioModule,MatIconModule,MatTableModule,MatSortModule,MatPaginatorModule,MatTabsModule,MatProgressBarModule,MatProgressSpinnerModule,MatSnackBarModule,MatDialogModule,MatTooltipModule,MatChipsModule,MatExpansionModule,MatDatepickerModule,ErrorNotice,LoadingSkeleton],templateUrl:'./showcase.html'})
 export class Showcase implements AfterViewInit {
  private snack=inject(MatSnackBar); private dialog=inject(MatDialog);
  name=''; city=''; selected=true; enabled=false; option='a'; search=''; tableCity='';
@@ -38,6 +40,7 @@ export class Showcase implements AfterViewInit {
  ngAfterViewInit(){this.data.sort=this.sort;this.data.paginator=this.paginator;}
  constructor(){this.data.filterPredicate=(row,filter)=>{const f=JSON.parse(filter) as {text:string;city:string};return (!f.city||row.city===f.city)&&Object.values(row).join(' ').toLowerCase().includes(f.text);};}
  filter(){this.data.filter=JSON.stringify({text:this.search.trim().toLowerCase(),city:this.tableCity});this.data.paginator?.firstPage();}
+ demoState:'skeleton'|'refreshing'|'error'='skeleton';
  notify(message='Acción de ejemplo'){this.snack.open(message,'Cerrar',{duration:3000});}
  openDialog(){this.dialog.open(DemoDialog,{width:'min(90vw, 480px)'}).afterClosed().subscribe(ok=>{if(ok)this.notify('Confirmación aceptada');});}
 }
