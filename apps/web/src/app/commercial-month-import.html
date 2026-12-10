@@ -1,0 +1,25 @@
+<section class="demo-stack">
+<h2>Subcoberturas mensuales</h2><p>Si QlikView permite filtrar por mes, descarga solo el reporte de subcoberturas de ese mes. Debe tener exactamente la ubicación y los demás filtros del corte elegido. La fecha no está dentro del Excel: el responsable debe verificarla. No cargues el acumulado anual aquí.</p>
+@if(error){<p role="alert" class="error-message">{{error}}</p>}@if(message){<p role="status">{{message}}</p>}@if(busy){<mat-progress-bar mode="indeterminate"/>}
+<mat-card appearance="outlined"><mat-card-content class="demo-stack">
+<div class="demo-fields"><mat-form-field appearance="outline"><mat-label>Corte de referencia</mat-label><mat-select [(ngModel)]="cut" (selectionChange)="changeCut()" [disabled]="busy">@for(c of cuts;track c.id){<mat-option [value]="c.id">{{c.region}} {{c.province}} {{c.district}} · {{c.year}} · {{c.created_at|date:'dd-MM-yyyy HH:mm':'-0500'}}</mat-option>}</mat-select></mat-form-field>
+<mat-form-field appearance="outline"><mat-label>Mes de la descarga</mat-label><mat-select [(ngModel)]="month" (selectionChange)="invalidate()" [disabled]="busy||!cut">@for(m of months;track m){<mat-option [value]="m">{{monthLabel(m)}}</mat-option>}</mat-select></mat-form-field></div>
+<div class="demo-actions"><input #inputFile type="file" accept=".xlsx" hidden (change)="choose($event)" [disabled]="busy"><button mat-stroked-button (click)="inputFile.value='';inputFile.click()" [disabled]="busy">Seleccionar Excel</button><span>{{file?.name||'Sin archivo'}}</span><button mat-flat-button (click)="inspect()" [disabled]="busy||!cut||!file||!month">Previsualizar</button></div>
+@if(preview;as p){<p><strong>{{monthLabel(month)}}:</strong> {{p.total|number}} acreditaciones en {{p.rows|number}} filas. Referencia mensual IPRESS del corte: {{p.expected|number}}.</p>
+@if(p.total!==p.expected){<p role="alert">Los totales difieren. Revisa los filtros y la fecha de descarga antes de confirmar.</p>}
+@if(p.duplicate){<p>Este archivo ya existe para el mes. No se volverá a guardar.</p>}@else{
+<mat-checkbox [(ngModel)]="confirmed" [disabled]="busy">Confirmo que el archivo corresponde exclusivamente al mes y ubicación seleccionados, con los mismos filtros del corte.</mat-checkbox>
+@if(p.replaces){<mat-checkbox [(ngModel)]="replace" [disabled]="busy">Reemplazar la versión activa conservando el original anterior.</mat-checkbox>}
+<div><button mat-flat-button (click)="save()" [disabled]="busy||!confirmed||(p.replaces&&!replace)">Confirmar importación</button></div>}}
+</mat-card-content></mat-card>
+<h3>Historial mensual</h3><div class="table-scroll" tabindex="0" role="region" aria-label="Archivos mensuales"><table mat-table [dataSource]="history">
+<ng-container matColumnDef="month"><th mat-header-cell *matHeaderCellDef>Mes</th><td mat-cell *matCellDef="let h">{{monthLabel(h.month)}}</td></ng-container>
+<ng-container matColumnDef="filename"><th mat-header-cell *matHeaderCellDef>Archivo / tamaño</th><td mat-cell *matCellDef="let h">{{h.filename}} · {{h.bytes|number}} B</td></ng-container>
+<ng-container matColumnDef="total"><th mat-header-cell *matHeaderCellDef>Acreditaciones</th><td mat-cell *matCellDef="let h" class="number">{{h.total|number}}</td></ng-container>
+<ng-container matColumnDef="actor"><th mat-header-cell *matHeaderCellDef>Usuario</th><td mat-cell *matCellDef="let h">{{h.actor||'No registrado'}}</td></ng-container>
+<ng-container matColumnDef="date"><th mat-header-cell *matHeaderCellDef>Fecha de carga</th><td mat-cell *matCellDef="let h">{{h.created_at|date:'dd-MM-yyyy HH:mm':'-0500'}}</td></ng-container>
+<ng-container matColumnDef="active"><th mat-header-cell *matHeaderCellDef>Estado</th><td mat-cell *matCellDef="let h">{{h.active?'Activo':'Inactivo'}}</td></ng-container>
+<ng-container matColumnDef="actions"><th mat-header-cell *matHeaderCellDef>Acciones</th><td mat-cell *matCellDef="let h"><button mat-button (click)="download(h)">Descargar</button>@if(h.active){<button mat-button (click)="deactivating=h.id;reason=''">Desactivar</button>}</td></ng-container>
+<tr mat-header-row *matHeaderRowDef="cols;sticky:true"></tr><tr mat-row *matRowDef="let row;columns:cols"></tr><tr *matNoDataRow><td colspan="7">No hay descargas mensuales.</td></tr></table></div>
+@if(deactivating){<mat-card appearance="outlined"><mat-card-content class="demo-stack"><p>Se conservará el archivo pero dejará de formar parte del evolutivo.</p><mat-form-field appearance="outline"><mat-label>Motivo</mat-label><input matInput [(ngModel)]="reason" maxlength="500"></mat-form-field><div class="demo-actions"><button mat-flat-button (click)="deactivate()" [disabled]="busy||reason.trim().length<3">Confirmar desactivación</button><button mat-button (click)="deactivating=''">Cancelar</button></div></mat-card-content></mat-card>}
+</section>

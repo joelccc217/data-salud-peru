@@ -1,4 +1,5 @@
 import Fastify from 'fastify';
+import {commercialRoutes} from './commercial-groups.js';
 import {businessRoutes} from './business-market.js';
 import {dataCenterRoutes} from './data-center.js';
 import {marketRoutes} from './market.js';
@@ -47,6 +48,8 @@ async function migrate() {
  if(!dc.rowCount){await c.query(await readFile(new URL('../migrations/003_data_center.sql',import.meta.url),'utf8'));await c.query('INSERT INTO schema_migrations(version) VALUES($1)',['003_data_center']);}
  const bu=await c.query('SELECT 1 FROM schema_migrations WHERE version=$1',['004_business_units']);
  if(!bu.rowCount){await c.query(await readFile(new URL('../migrations/004_business_units.sql',import.meta.url),'utf8'));await c.query('INSERT INTO schema_migrations(version) VALUES($1)',['004_business_units']);}
+ const cg=await c.query('SELECT 1 FROM schema_migrations WHERE version=$1',['005_commercial_groups']);
+ if(!cg.rowCount){await c.query(await readFile(new URL('../migrations/005_commercial_groups.sql',import.meta.url),'utf8'));await c.query('INSERT INTO schema_migrations(version) VALUES($1)',['005_commercial_groups']);}
  const email=process.env.ADMIN_EMAIL?.trim().toLowerCase(), password=process.env.ADMIN_PASSWORD;
   if(email && password){
    if(password.length<12 || password.length>256) throw new Error('ADMIN_PASSWORD must have 12–256 characters');
@@ -108,4 +111,5 @@ accreditationRoutes(app,db);
 dataCenterRoutes(app,db);
 marketRoutes(app,db);
 businessRoutes(app,db);
+commercialRoutes(app,db);
 await app.listen({host:'0.0.0.0',port:3000});
