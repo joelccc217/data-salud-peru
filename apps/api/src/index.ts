@@ -1,4 +1,6 @@
 import Fastify from 'fastify';
+import {fieldRoutes} from './field-routes.js';
+import {morbidityRoutes} from './morbidity-routes.js';
 import {masterCatalogRoutes} from './master-catalog-routes.js';
 import {commercialRoutes} from './commercial-groups.js';
 import {businessRoutes} from './business-market.js';
@@ -110,4 +112,6 @@ businessRoutes(app,db);
 commercialRoutes(app,db);
 productionRoutes(app,db);
 masterCatalogRoutes(app,db);
+fieldRoutes(app,db);
+morbidityRoutes(app,db);
 await app.listen({host:'0.0.0.0',port:3000});

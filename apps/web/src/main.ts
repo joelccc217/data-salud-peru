@@ -19,17 +19,19 @@ import {MatListModule} from '@angular/material/list';
 import {MatIconModule} from '@angular/material/icon';
 import {MatProgressSpinnerModule} from '@angular/material/progress-spinner';
 import {MatMenuModule} from '@angular/material/menu';
+import {FieldIntelligence} from './app/field-intelligence';
+import {MorbidityExplorer} from './app/morbidity-explorer';
 import {Showcase} from './app/showcase';
 import {Market} from './app/market';
 import {ProductionAnalysis} from './app/production-analysis';
 import {DataCenter} from './app/data-center';
 import {UrlState} from './app/url-state';
 import {SessionEvents, sessionInterceptor} from './app/session';
-type Page='home'|'components'|'accreditations'|'production'|'data-center';
-const routes:Record<Page,{path:string;title:string}>={home:{path:'/',title:'Inicio'},accreditations:{path:'/mercado',title:'Mercado sanitario'},production:{path:'/produccion',title:'Producción asistencial'},'data-center':{path:'/centro-datos',title:'Centro de datos'},components:{path:'/componentes',title:'Componentes'}};
+type Page='home'|'components'|'accreditations'|'production'|'data-center'|'field'|'morbidity';
+const routes:Record<Page,{path:string;title:string}>={home:{path:'/',title:'Inicio'},field:{path:'/campo',title:'Inteligencia de campo'},morbidity:{path:'/morbilidad',title:'Explorador de morbilidad'},accreditations:{path:'/mercado',title:'Mercado sanitario'},production:{path:'/produccion',title:'Producción asistencial'},'data-center':{path:'/centro-datos',title:'Centro de datos'},components:{path:'/componentes',title:'Componentes'}};
 const pageFor=(path:string)=>(Object.keys(routes) as Page[]).find(p=>routes[p].path===path.replace(/\/+$/,'')||(p==='home'&&path==='/'));
 type User={id:string,email:string,role:string};
-@Component({selector:'app-root',standalone:true,imports:[FormsModule,MatButtonModule,MatCardModule,MatFormFieldModule,MatInputModule,MatToolbarModule,MatSidenavModule,MatListModule,MatIconModule,MatProgressSpinnerModule,MatMenuModule,Showcase,Market,ProductionAnalysis,DataCenter],templateUrl:'./app/app.html'})
+@Component({selector:'app-root',standalone:true,imports:[FormsModule,MatButtonModule,MatCardModule,MatFormFieldModule,MatInputModule,MatToolbarModule,MatSidenavModule,MatListModule,MatIconModule,MatProgressSpinnerModule,MatMenuModule,Showcase,Market,ProductionAnalysis,DataCenter,FieldIntelligence,MorbidityExplorer],templateUrl:'./app/app.html'})
 class App implements OnInit {
  user=signal<User|null>(null); loading=signal(true); busy=signal(false); error=signal(''); email=''; password='';
  showPassword=signal(false); togglePassword=(value:boolean)=>!value; page=signal<Page>('home'); mobileOpen=signal(false); desktopOpen=signal(true);
