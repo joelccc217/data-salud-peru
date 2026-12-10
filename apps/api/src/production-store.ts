@@ -1,6 +1,6 @@
 // Guarda un ProductionBundle: un corte por departamento, reemplazando el corte activo del mismo tipo/mes/departamento.
 import type pg from 'pg';
-import {PRODUCTION_PARSER_VERSION,factCount,type ProductionBundle} from './production-parser.js';
+import {PRODUCTION_PARSER_VERSION,factCount,isMetricKind,type ProductionBundle} from './production-parser.js';
 
 export type StoredImport={id:string;region:string;region_code:string;replaced:string|null;facts:number;total:number};
 export type StoreResult={imports:StoredImport[];skipped:{region:string;reason:string}[]};
@@ -25,10 +25,11 @@ export async function storeProduction(c:pg.PoolClient,b:ProductionBundle,userId:
   await c.query(`INSERT INTO production_ipress(import_id,ipress_code,name,sector,categoria,ubigeo,departamento,provincia,distrito,status)
    SELECT $1,* FROM unnest($2::text[],$3::text[],$4::text[],$5::text[],$6::text[],$7::text[],$8::text[],$9::text[],$10::text[])`,
    [id,...(['ipress_code','name','sector','categoria','ubigeo','departamento','provincia','distrito','status'] as const).map(k=>ipress.map(i=>i[k]))]);
-  if(b.kind==='B1'||b.kind==='D1'||b.kind==='G'){
+  if(isMetricKind(b.kind)){
    const rows=[...r.metrics.entries()].map(([k,f])=>[...k.split('|'),...f.v] as (string|number|null)[]);
    // Columnas clave + cifras, en el orden de metricColumns (production-parser.ts).
    const [table,cols,types]=b.kind==='B1'?['production_outpatient','ipress_code,sexo,grupo_edad,atenciones_medicas,atenciones_no_medicas,personas','text,int2,int2,int,int,int']
+    :b.kind==='C1'?['production_emergency','ipress_code,sexo,grupo_edad,atenciones,atendidos','text,int2,int2,int,int']
     :b.kind==='D1'?['production_hospital_services','ipress_code,servicio,ingresos,egresos,estancias,pacientes_cama,fallecidos,camas,dias_cama_disponible','text,text,int,int,int,int,int,int,int']
     :['production_procedures','ipress_code,procedimiento,servicio,total','text,text,text,int'];
    const t=types.split(',');

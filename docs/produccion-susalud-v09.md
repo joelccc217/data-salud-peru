@@ -75,3 +75,11 @@ Región por defecto: `PRODUCTION_REGIONS` (variable de entorno, por defecto `16`
 - El diccionario D1 nombra `NRO_TOTAL_CAMAS_DISPONIB` la columna que el archivo publica como `DIAS_CAMA_DISPONIBLE`: se aceptan ambas.
 - Se importan desde la misma pantalla y la misma terminal (`--kind B1|D1|G` opcional; se detectan por cabecera). La pantalla Producción asistencial sigue usando solo B2, C2, D2 y E.
 - Nacional, las 3 tablas de un mes: 13 s, ~105 MB en BD (G ocupa 86 MB).
+
+## V0.11 — C1 y análisis de B1, C1, D1 y G (migración 009)
+- **C1** (emergencia: atenciones y atendidos por sexo y grupo de edad) se guarda en `production_emergency`. Oct-2026: 29.830 filas nacionales; Loreto 480 filas · 36.000 atenciones · 19.847 atendidos.
+- **Producción asistencial** muestra una tarjeta por cada tabla cargada (B1, B2, C1, C2, D1, D2, E, G) y el detalle propio de cada una:
+  - B1/C1: atenciones médicas y no médicas (B1), personas atendidas, atenciones por persona y pirámide por sexo y edad.
+  - D1: camas (promedio mensual), % ocupación (pacientes-día ÷ días-cama), estancia media (estancias ÷ egresos), % mortalidad (fallecidos ÷ egresos) e ingresos; tabla por servicio. Cada cociente usa solo filas con ambas cifras informadas.
+  - G: 100 procedimientos principales con nombre y servicio (UPS) que los realiza.
+- `GET /api/produccion/resumen` acepta los 8 tipos. `/panorama` y `/cruce` suman todas las tablas; `/cruce` devuelve `values` (total por tabla), `camas` y estado por tabla.

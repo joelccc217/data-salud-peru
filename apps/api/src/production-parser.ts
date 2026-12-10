@@ -1,4 +1,4 @@
-// Lector de las tablas de producción SUSALUD (B1, B2, C2, D1, D2, E, G): CSV separado por ';', UTF-8, opcionalmente .gz.
+// Lector de las tablas de producción SUSALUD (B1, B2, C1, C2, D1, D2, E, G): CSV separado por ';', UTF-8, opcionalmente .gz.
 // Los campos entre comillas pueden traer saltos de línea (G): se juntan las líneas hasta cerrar las comillas.
 // Filtra por departamento (2 primeros dígitos del ubigeo) antes de analizar cada fila: cargar solo Loreto
 // recorre el archivo nacional sin guardar el resto.
@@ -7,20 +7,20 @@ import {Readable} from 'node:stream';
 import {createInterface} from 'node:readline';
 import {createHash} from 'node:crypto';
 
-export const PRODUCTION_PARSER_VERSION='2';
+export const PRODUCTION_PARSER_VERSION='3';
 export const PRODUCTION_MAX_BYTES=64*1024*1024;
-export const productionKinds=['B1','B2','C2','D1','D2','E','G'] as const;
+export const productionKinds=['B1','B2','C1','C2','D1','D2','E','G'] as const;
 export type ProductionKind=typeof productionKinds[number];
-// Tablas que usa la pantalla Producción asistencial (morbilidad y partos). B1, D1 y G se cargan y se consultan aparte.
-export const analysisKinds=['B2','C2','D2','E'] as const;
-export const kindLabels:Record<ProductionKind,string>={B1:'Consulta externa (atenciones y atendidos)',B2:'Consulta ambulatoria',C2:'Emergencia',D1:'Hospitalización (servicios, camas y estancias)',
+export const kindLabels:Record<ProductionKind,string>={B1:'Consulta externa (atenciones y atendidos)',B2:'Consulta ambulatoria',C1:'Emergencia (atenciones y atendidos)',C2:'Emergencia',D1:'Hospitalización (servicios, camas y estancias)',
  D2:'Hospitalización (egresos)',E:'Partos',G:'Procedimientos'};
 // Qué cuenta el total de cada corte.
-export const totalLabels:Record<ProductionKind,string>={B1:'Atenciones',B2:'Atendidos',C2:'Atendidos',D1:'Egresos',D2:'Egresos',E:'Partos',G:'Procedimientos'};
+export const totalLabels:Record<ProductionKind,string>={B1:'Atenciones',B2:'Atendidos',C1:'Atenciones',C2:'Atendidos',D1:'Egresos',D2:'Egresos',E:'Partos',G:'Procedimientos'};
 // Tablas cuyas cifras se guardan como columnas (cada una puede ser NE_000x por separado).
-export type MetricKind='B1'|'D1'|'G';
+export type MetricKind='B1'|'C1'|'D1'|'G';
+export const isMetricKind=(k:string):k is MetricKind=>k==='B1'||k==='C1'||k==='D1'||k==='G';
 export const metricColumns:Record<MetricKind,string[]>={
  B1:['atenciones_medicas','atenciones_no_medicas','personas'],
+ C1:['atenciones','atendidos'],
  D1:['ingresos','egresos','estancias','pacientes_cama','fallecidos','camas','dias_cama_disponible'],
  G:['total']};
 
@@ -57,6 +57,9 @@ const base=['ANHO','MES','UBIGEO','DEPARTAMENTO','PROVINCIA','DISTRITO','SECTOR'
 const headers:Record<string,string[]>={
  B1:[...base,'TIPO_SEXO','GRUPO_EDAD','ATENC_MEDICAS','ATENC_NO_MEDICAS','PERSONAS_ATENDIDAS'],
  D1:[...base,'ID_HOSPITALIZACION','HOSPITALIZACION','NRO_TOTAL_HOSPIT_ING','NRO_TOTAL_HOSPIT_EGR','NRO_TOTAL_ESTANCIAS','NRO_TOTAL_PACIENTES_CAMAS','NRO_TOTAL_CAMAS','DIAS_CAMA_DISPONIBLE','NRO_TOTAL_FALLECIDOS'],
+ C1:[...base,'SEXO','EDAD','NRO_TOTAL_ATENCIONES','NRO_TOTAL_ATENDIDOS'],
+ // Variante con los nombres del diccionario C1.
+ C1b:[...base,'TIPO_SEXO','GRUPO_EDAD','NRO_TOTAL_ATENCIONES','NRO_TOTAL_ATENDIDOS'],
  G:[...base,'ID_PROCEDIMIENTO','PROCEDIMIENTO','TOTAL','ID_CODIGO','DES_DESCRIPCION'],
  B2:['ANHO','MES','UBIGEO','DEPARTAMENTO','PROVINCIA','DISTRITO','SECTOR','CATEGORIA','CO_IPRESS','RAZON_SOC','SEXO','EDAD','DIAGNOSTICO','NU_TOTAL_ATENDIDOS'],
  C2D2:['ANHO','MES','UBIGEO','DEPARTAMENTO','PROVINCIA','DISTRITO','SECTOR','CATEGORIA','CO_IPRESS','RAZON_SOC','SEXO','EDAD','ID_DIGNOSTICO','DIGNOSTICO','NU_TOTAL_ATENDIDOS'],
@@ -67,10 +70,10 @@ const aliases:Record<string,string>={NRO_TOTAL_CAMAS_DISPONIB:'DIAS_CAMA_DISPONI
 // C2 y D2 tienen la misma cabecera: el tipo sale del nombre del archivo o se indica explícitamente.
 export function detectKind(header:string[],filename:string,explicit?:string):ProductionKind{
  const h=header.map(c=>aliases[c]??c).join(';');
- const fromName=/(?:^|[_\-\s])(B1|B2|C2|D1|D2|E|G)(?:[_\-\s.]|$)/i.exec(filename)?.[1]?.toUpperCase() as ProductionKind|undefined;
+ const fromName=/(?:^|[_\-\s])(B1|B2|C1|C2|D1|D2|E|G)(?:[_\-\s.]|$)/i.exec(filename)?.[1]?.toUpperCase() as ProductionKind|undefined;
  const wanted=(explicit?.toUpperCase()||fromName) as ProductionKind|undefined;
- const shape=(Object.keys(headers) as string[]).find(k=>headers[k].join(';')===h);
- if(!shape)throw new Error('Cabecera no reconocida. Se esperaba una tabla B1, B2, C2, D1, D2, E o G de SUSALUD.');
+ const shape=(Object.keys(headers) as string[]).find(k=>headers[k].join(';')===h)?.replace(/b$/,'');
+ if(!shape)throw new Error('Cabecera no reconocida. Se esperaba una tabla B1, B2, C1, C2, D1, D2, E o G de SUSALUD.');
  if(shape==='C2D2'){if(wanted!=='C2'&&wanted!=='D2')throw new Error('C2 y D2 tienen la misma estructura: indica el tipo o conserva C2/D2 en el nombre del archivo.');return wanted;}
  if(wanted&&wanted!==shape)throw new Error(`El archivo tiene estructura ${shape} pero se indicó ${wanted}.`);
  return shape as ProductionKind;
@@ -78,7 +81,7 @@ export function detectKind(header:string[],filename:string,explicit?:string):Pro
 
 export type IpressRow={ipress_code:string;name:string;sector:string;categoria:string;ubigeo:string;departamento:string;provincia:string;distrito:string;status:'reporto'|'NE_0001'|'NE_0002'};
 export type Births={partos:number;vivos:number|null;muertos:number|null};
-// Cifras de B1/D1/G en el orden de metricColumns; null = NE_000x en alguna fila sumada (sin dato, nunca cero).
+// Cifras de B1/C1/D1/G en el orden de metricColumns; null = NE_000x en alguna fila sumada (sin dato, nunca cero).
 // D1: camas y días-cama son existencias del servicio: si SUSALUD repite el servicio en varias filas con las mismas
 // camas, se cuentan una sola vez (se suman solo pares camas/días-cama distintos).
 export type MetricFact={v:(number|null)[];cap?:Set<string>};
@@ -100,7 +103,7 @@ const int=(s:string)=>{const m=/^(\d{1,9})(?:[.,]0+)?$/.exec(s);return m?Number(
 const clean=(s:string)=>s.replace(/\s+/g,' ').trim();
 const oddQuotes=(s:string)=>{let n=0;for(let i=s.indexOf('"');i>=0;i=s.indexOf('"',i+1))n++;return n%2===1;};
 // Columnas (índice en la fila) de cada cifra de B1/D1/G, en el orden de metricColumns.
-const metricIdx:Record<MetricKind,number[]>={B1:[12,13,14],D1:[12,13,14,15,18,16,17],G:[12]};
+const metricIdx:Record<MetricKind,number[]>={B1:[12,13,14],C1:[12,13],D1:[12,13,14,15,18,16,17],G:[12]};
 
 export async function parseProduction(original:Buffer,filename:string,regions:string[],explicitKind?:string):Promise<ProductionBundle>{
  if(!original.length)throw new Error('Archivo vacío');
@@ -140,7 +143,7 @@ export async function parseProduction(original:Buffer,filename:string,regions:st
   r.rowsRead++;
   // El estado de la fila lo define la cantidad principal (atendidos, egresos o partos totales). En B1/D1/G la fila
   // es "sin dato" solo si todas sus cifras son NE_000x.
-  const mk=kind==='B1'||kind==='D1'||kind==='G'?kind:undefined;
+  const mk=isMetricKind(kind!)?kind as MetricKind:undefined;
   const cells=mk?metricIdx[mk].map(i=>f[i].trim()):[];
   const main=(kind==='E'?f[12]:f[f.length-1]).trim();
   const ne=mk?(cells.every(x=>NE.test(x))?cells[0]:undefined):NE.test(main)?main:undefined;
@@ -153,7 +156,7 @@ export async function parseProduction(original:Buffer,filename:string,regions:st
    const vals=cells.map(x=>NE.test(x)?null:int(x));
    if(vals.some(v=>Number.isNaN(v))){r.issues.badValue++;continue;}
    let key:string;
-   if(mk==='B1'){
+   if(mk==='B1'||mk==='C1'){
     const sexo=int(f[10].trim()),edad=int(f[11].trim());
     if(sexo!==1&&sexo!==2){r.issues.badSex++;continue;}
     if(!(edad>=1&&edad<=15)){r.issues.badAge++;continue;}
@@ -185,7 +188,7 @@ export async function parseProduction(original:Buffer,filename:string,regions:st
     }
    }
    // Total del corte: atenciones (B1: médicas + no médicas), egresos (D1) o procedimientos (G), solo cifras con dato.
-   r.total+=mk==='B1'?(vals[0]??0)+(vals[1]??0):mk==='D1'?(vals[1]??0):(vals[0]??0);
+   r.total+=mk==='B1'?(vals[0]??0)+(vals[1]??0):mk==='C1'?(vals[0]??0):mk==='D1'?(vals[1]??0):(vals[0]??0);
    continue;
   }
   if(kind==='E'){
@@ -232,4 +235,4 @@ export function summarize(b:ProductionBundle){
    private:s.filter(i=>i.sector==='PRIVADO').length};})};
 }
 
-export const factCount=(kind:ProductionKind,r:RegionData)=>kind==='E'?r.births.size:kind==='B1'||kind==='D1'||kind==='G'?r.metrics.size:r.morbidity.size;
+export const factCount=(kind:ProductionKind,r:RegionData)=>kind==='E'?r.births.size:isMetricKind(kind)?r.metrics.size:r.morbidity.size;
