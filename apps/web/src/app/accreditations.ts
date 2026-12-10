@@ -75,7 +75,7 @@ export class Accreditations implements OnInit {
  changeSort(e:Sort){this.sort=e.direction?e.active:'acreditaciones';this.direction=e.direction||'desc';this.apply();}
  async query(){
   const seq=++this.request;this.queryError='';this.rows=[];this.count=0;this.total='0';
-  if(!this.selected){this.loading=false;return;}this.loading=true;
+  if(!this.selected){this.loading=false;return;}if(this.canPeriod&&this.period&&!/^(0[1-9]|1[0-2])-\d{4}$/.test(this.period)){this.loading=false;this.queryError='Usa MM-AAAA para el filtro mensual.';return;}this.loading=true;
   const params=new HttpParams().set('kind',this.kind).set('search',this.search).set('private',String(this.canPrivate&&this.privateOnly)).set('period',this.canPeriod&&/^\d{2}-\d{4}$/.test(this.period)?this.period.slice(3)+'-'+this.period.slice(0,2):'').set('page',this.page).set('size',this.size).set('sort',this.sort).set('direction',this.direction);
   try{const result=await firstValueFrom(this.http.get<{rows:Fact[];count:number;total:string}>('/api/acreditaciones/imports/'+this.selected+'/facts',{params}));if(seq===this.request){this.rows=result.rows;this.count=result.count;this.total=result.total;}}
   catch(e:any){if(seq===this.request)this.queryError=e.error?.message??'No se pudo consultar el reporte.';}finally{if(seq===this.request)this.loading=false;}
