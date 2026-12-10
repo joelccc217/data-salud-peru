@@ -34,8 +34,8 @@ export class DataCenter implements OnInit{
  private destroy=inject(DestroyRef);
  readonly labels=['Resumen','Importaciones','Archivos originales','Auditoría','Almacenamiento','Nueva carga','Constructor de grupos','Subcoberturas mensuales','Producción SUSALUD','Acreditaciones de salud','Catálogos maestros'];
  private syncTab(){this.tab=Math.max(0,tabs.indexOf(this.url.params().get('pestana')??''));}
- async ngOnInit(){this.syncTab();const a=this.url.opened.subscribe(()=>this.syncTab()),b=this.url.popped.subscribe(()=>this.syncTab());this.destroy.onDestroy(()=>{a.unsubscribe();b.unsubscribe();});await this.reload();}
- changeTab(i:number){this.tab=i;this.url.open('/centro-datos',i?'pestana='+tabs[i]:'');}
+ async ngOnInit(){this.syncTab();const update=()=>{if(this.url.path()!=='/centro-datos')return;const previous=this.tab;this.syncTab();if(previous!==this.tab&&[0,1,3,4].includes(this.tab))void this.reload();};const a=this.url.opened.subscribe(update),b=this.url.popped.subscribe(update);this.destroy.onDestroy(()=>{a.unsubscribe();b.unsubscribe();});await this.reload();}
+ changeTab(i:number){this.url.open('/centro-datos',i?'pestana='+tabs[i]:'');}
  bytes(v:unknown){const n=Number(v)||0;return n>=1073741824?(n/1073741824).toFixed(2)+' GB':n>=1048576?(n/1048576).toFixed(2)+' MB':n>=1024?(n/1024).toFixed(1)+' KB':n+' B';}
  get visibleImports(){return this.imports.filter(i=>{const parts=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Lima',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date(i.created_at));const day=['year','month','day'].map(k=>parts.find(p=>p.type===k)?.value??'').join('-');return (!this.appliedFrom||day>=this.appliedFrom)&&(!this.appliedTo||day<=this.appliedTo);});}
  applyDates(){const a=this.from?parseDate(this.from):'',b=this.to?parseDate(this.to):'';if(a===null||b===null||(a&&b&&a>b)){this.dateError='Usa DD-MM-AAAA y un rango válido.';return;}this.dateError='';this.appliedFrom=a;this.appliedTo=b;this.page=0;void this.loadAudit();}
