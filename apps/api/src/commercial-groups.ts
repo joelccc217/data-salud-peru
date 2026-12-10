@@ -1,6 +1,5 @@
 import type {FastifyInstance} from 'fastify';
 import type pg from 'pg';
-import {randomUUID} from 'node:crypto';
 import {dataAuth,dataEvent,validId} from './data-center.js';
 import {suggest,isoDate} from './business-market.js';
 import {parseSource,sha} from './accreditation-parser.js';
@@ -77,7 +76,7 @@ export function commercialRoutes(app:FastifyInstance,db:pg.Pool){
  app.post<{Params:{id:string};Body:Upload}>('/api/commercial-months/:id/preview',{bodyLimit:3000000,schema:{body:fileSchema}},async(req,reply)=>{
   const u=await dataAuth(db,req,reply,true);if(!u)return;const id=req.params.id;if(!validId(id))return reply.code(400).send({message:'Corte inválido'});
   try{const x=await inspect(db,id,req.body);await dataEvent(db,u,'previsualizar_mes','exitoso',id,{month:req.body.month,filename:req.body.filename,total:x.s.total,expected:x.expected});return {total:x.s.total,rows:x.s.facts.length,expected:x.expected,duplicate:x.duplicate,replaces:x.replaces,fingerprint:x.fingerprint,scope:x.scope};}
-  catch(e){const message=e instanceof Error?e.message:'Archivo inválido';await dataEvent(db,u,'previsualizar_mes','rechazado',id,{month:req.body.month,filename:req.body.filename,message});return reply.code(400).send({message});}
+  catch(e){const message=e instanceof Error?e.message:'Archivo inválido';await dataEvent(db,u,'previsualizar_mes','rechazado',null,{cutId:id,month:req.body.month,filename:req.body.filename,message});return reply.code(400).send({message});}
  });
  app.post<{Params:{id:string};Body:Upload}>('/api/commercial-months/:id/import',{bodyLimit:3000000,schema:{body:fileSchema}},async(req,reply)=>{
   const u=await dataAuth(db,req,reply,true);if(!u)return;const id=req.params.id,b=req.body;if(!validId(id))return reply.code(400).send({message:'Corte inválido'});
@@ -86,9 +85,9 @@ export function commercialRoutes(app:FastifyInstance,db:pg.Pool){
    if(!b.confirmed||x.fingerprint!==b.fingerprint||x.duplicate||(x.replaces&&!b.replace))throw new Error('Confirma la previsualización, el periodo y el reemplazo; el archivo no debe estar duplicado');
    await c.query('UPDATE commercial_monthly_imports SET active=false WHERE cut_id=$1 AND month=$2 AND active',[id,b.month]);
    const ins=await c.query('INSERT INTO commercial_monthly_imports(cut_id,month,filename,sha256,original,facts,total,created_by) VALUES($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id',[id,b.month,b.filename,x.s.sha256,x.bytes,JSON.stringify(x.s.facts),x.s.total,u.id]);
-   await dataEvent(c,u,'importar_mes','exitoso',id,{id:ins.rows[0].id,month:b.month,filename:b.filename,total:x.s.total,expected:x.expected,sha256:x.s.sha256,replaced:x.replaces});
+   await dataEvent(c,u,'importar_mes','exitoso',id,{id:ins.rows[0].id,month:b.month,filename:b.filename,total:x.s.total,expected:x.expected,sha256:x.s.sha256,replaced:x.replaces,scopeConfirmed:true});
    await c.query('COMMIT');return {ok:true};
-  }catch(e){await c.query('ROLLBACK');const message=e instanceof Error?e.message:'Error de carga';await dataEvent(c,u,'importar_mes','rechazado',id,{month:b.month,filename:b.filename,message});return reply.code(400).send({message});}finally{c.release();}
+  }catch(e){await c.query('ROLLBACK');const message=e instanceof Error&&!(e as {code?:string}).code?e.message:'No se pudo guardar el reporte';await dataEvent(c,u,'importar_mes','rechazado',null,{cutId:id,month:b.month,filename:b.filename,message});return reply.code(400).send({message});}finally{c.release();}
  });
  app.get<{Params:{id:string}}>('/api/commercial-months/:id/history',async(req,reply)=>{
   if(!await dataAuth(db,req,reply,true))return;const id=req.params.id;if(!validId(id))return reply.code(400).send({message:'Corte inválido'});
