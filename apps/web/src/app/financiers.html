@@ -1,0 +1,61 @@
+<section class="fin-section">
+ <div class="fin-heading"><div><h2>{{view==='profile'?'Financiadores e IAFAS':'Comparación de coberturas y productos'}}</h2><p class="fin-note">Todo el corte geográfico, sector público y privado. No existe cruce con IPRESS ni desglose mensual en estos reportes.</p></div><button mat-stroked-button (click)="download()" [disabled]="busy || (view==='profile'?!selected:!matrix.length)"><mat-icon>download</mat-icon>CSV</button></div>
+ <div class="fin-filters">
+  <mat-form-field appearance="outline"><mat-label>Tipo de reporte</mat-label><mat-select [(ngModel)]="kind" (selectionChange)="changeKind()"><mat-option value="subcobertura">Subcoberturas</mat-option><mat-option value="producto">Productos</mat-option></mat-select></mat-form-field>
+  <mat-form-field appearance="outline"><mat-label>Buscar IAFAS</mat-label><input matInput [(ngModel)]="search" (ngModelChange)="filter()"><mat-icon matSuffix>search</mat-icon></mat-form-field>
+  @if(view==='matrix'){<mat-form-field appearance="outline"><mat-label>Columnas a comparar</mat-label><mat-select multiple [(ngModel)]="chosen" (selectionChange)="changeColumns()">@for(c of detailOptions;track c){<mat-option [value]="c">{{c}}</mat-option>}</mat-select></mat-form-field>}
+ </div>
+ @if(busy){<mat-progress-bar mode="indeterminate"/>}
+ @if(error){<p role="alert" class="error-message">{{error}}</p>}
+ @if(!busy&&!error&&!rows.length){<p>No hay información de financiadores para este corte.</p>}
+ @if(rows.length&&!error){
+ @if(view==='profile'){
+  <div class="fin-split">
+   <mat-card appearance="outlined"><mat-card-header><mat-card-title>Ranking de IAFAS</mat-card-title><mat-card-subtitle>{{allRanking.length}} financiadores · {{universe|number:'1.0-0':'es-PE'}} acreditaciones del reporte</mat-card-subtitle></mat-card-header><mat-card-content class="fin-card-content">
+    <div class="fin-table-scroll"><table mat-table [dataSource]="rankPageRows" class="fin-rank">
+     <ng-container matColumnDef="rank"><th mat-header-cell *matHeaderCellDef>#</th><td mat-cell *matCellDef="let r">{{r.rank}}</td></ng-container>
+     <ng-container matColumnDef="name"><th mat-header-cell *matHeaderCellDef>IAFAS</th><td mat-cell *matCellDef="let r"><button mat-button class="fin-name" (click)="choose(r.name)" [attr.aria-pressed]="selected===r.name">{{r.name}}</button>@if(selected===r.name){<mat-icon class="fin-selected" aria-label="Seleccionada">check</mat-icon>}</td></ng-container>
+     <ng-container matColumnDef="total"><th mat-header-cell *matHeaderCellDef class="number">Acreditaciones</th><td mat-cell *matCellDef="let r" class="number">{{r.total|number:'1.0-0':'es-PE'}}</td></ng-container>
+     <ng-container matColumnDef="share"><th mat-header-cell *matHeaderCellDef class="number">%</th><td mat-cell *matCellDef="let r" class="number">{{r.share|number:'1.1-2':'es-PE'}}</td></ng-container>
+     <tr mat-header-row *matHeaderRowDef="rankCols;sticky:true"></tr><tr mat-row *matRowDef="let row;columns:rankCols"></tr><tr *matNoDataRow><td colspan="4">Sin coincidencias.</td></tr>
+    </table></div><mat-paginator [length]="rankRows.length" [pageIndex]="rankPage" [pageSize]="rankSize" [pageSizeOptions]="[10,25,50]" (page)="rankPaginate($event)" aria-label="Ranking de IAFAS"/>
+   </mat-card-content></mat-card>
+   <div class="fin-profile">
+    @if(selected){
+    <mat-card appearance="outlined"><mat-card-header><mat-card-title>{{selected}}</mat-card-title><mat-card-subtitle>Ficha analítica · {{kind==='producto'?'Productos':'Subcoberturas'}}</mat-card-subtitle></mat-card-header><mat-card-content class="fin-card-content">
+     <div class="fin-kpis">
+      <div><small>Acreditaciones</small><strong>{{selectedTotal|number:'1.0-0':'es-PE'}}</strong></div>
+      <div><small>Participación del reporte</small><strong>{{percent(selectedTotal,universe)|number:'1.1-2':'es-PE'}}%</strong></div>
+      <div><small>Clasificaciones reportadas</small><strong>{{details.length}}</strong></div>
+      <div><small>Concentración de las 3 primeras</small><strong>{{topThree|number:'1.1-2':'es-PE'}}%</strong></div>
+     </div>
+     @if(details.length){<h3>Principales {{kind==='producto'?'productos':'subcoberturas'}}</h3>
+     @for(d of details.slice(0,5);track d.detail){<div class="fin-bar"><div class="fin-bar-label"><span>{{d.detail}}</span><strong>{{d.total|number:'1.0-0':'es-PE'}} · {{d.share|number:'1.1-2':'es-PE'}}%</strong></div><mat-progress-bar mode="determinate" [value]="d.share"/></div>}}
+     @else{<p>No hay clasificaciones reportadas en esta vista.</p>}
+    </mat-card-content></mat-card>
+    <mat-card appearance="outlined"><mat-card-header><mat-card-title>Detalle completo</mat-card-title><mat-card-subtitle>Porcentaje respecto del total del financiador en el reporte seleccionado.</mat-card-subtitle></mat-card-header><mat-card-content class="fin-card-content">
+     <mat-form-field appearance="outline" class="fin-detail-search"><mat-label>Buscar clasificación</mat-label><input matInput [(ngModel)]="detailSearch"></mat-form-field>
+     <div class="fin-table-scroll"><table mat-table [dataSource]="filteredDetails">
+      <ng-container matColumnDef="detail"><th mat-header-cell *matHeaderCellDef>{{kind==='producto'?'Producto':'Subcobertura'}}</th><td mat-cell *matCellDef="let d">{{d.detail}}</td></ng-container>
+      <ng-container matColumnDef="total"><th mat-header-cell *matHeaderCellDef class="number">Acreditaciones</th><td mat-cell *matCellDef="let d" class="number">{{d.total|number:'1.0-0':'es-PE'}}</td></ng-container>
+      <ng-container matColumnDef="share"><th mat-header-cell *matHeaderCellDef class="number">%</th><td mat-cell *matCellDef="let d" class="number">{{d.share|number:'1.1-2':'es-PE'}}</td></ng-container>
+      <tr mat-header-row *matHeaderRowDef="detailCols;sticky:true"></tr><tr mat-row *matRowDef="let row;columns:detailCols"></tr><tr *matNoDataRow><td colspan="3">Sin coincidencias.</td></tr>
+     </table></div>
+    </mat-card-content></mat-card>
+    <p class="fin-note">Totales independientes: subcoberturas {{subcoverages.length? (subcoverageTotal|number:'1.0-0':'es-PE'):'—'}} · productos {{products.length? (productTotal|number:'1.0-0':'es-PE'):'—'}}. No sumar ambos reportes.</p>
+    }@else{<p>Selecciona un financiador.</p>}
+   </div>
+  </div>
+ }@else{
+  <mat-card appearance="outlined"><mat-card-header><mat-card-title>IAFAS por {{kind==='producto'?'producto':'subcobertura'}}</mat-card-title><mat-card-subtitle>Una fila por financiador. Pulsa una cabecera para ordenar. El total incluye todas las clasificaciones del reporte.</mat-card-subtitle></mat-card-header><mat-card-content class="fin-card-content">
+   <div class="table-scroll" tabindex="0" role="region" aria-label="Comparación de financiadores"><table mat-table [dataSource]="matrixPageRows" matSort [matSortActive]="matrixSort.active" [matSortDirection]="matrixSort.direction" (matSortChange)="sortMatrix($event)" class="fin-matrix">
+    <ng-container matColumnDef="name" sticky><th mat-header-cell *matHeaderCellDef mat-sort-header>IAFAS</th><td mat-cell *matCellDef="let r">{{r.name}}</td></ng-container>
+    @for(c of chosen;track c;let i=$index){<ng-container [matColumnDef]="'c'+i"><th mat-header-cell *matHeaderCellDef [mat-sort-header]="'c'+i">{{c}}</th><td mat-cell *matCellDef="let r" class="number">{{r.values[c]===undefined?'—':(r.values[c]|number:'1.0-0':'es-PE')}}</td></ng-container>}
+    <ng-container matColumnDef="total"><th mat-header-cell *matHeaderCellDef mat-sort-header>Total reporte</th><td mat-cell *matCellDef="let r" class="number">{{r.total|number:'1.0-0':'es-PE'}}</td></ng-container>
+    <tr mat-header-row *matHeaderRowDef="matrixCols;sticky:true"></tr><tr mat-row *matRowDef="let row;columns:matrixCols"></tr><tr *matNoDataRow><td [attr.colspan]="matrixCols.length">Sin coincidencias.</td></tr>
+   </table></div><mat-paginator [length]="matrix.length" [pageIndex]="matrixPage" [pageSize]="matrixSize" [pageSizeOptions]="[10,25,50,100]" (page)="matrixPaginate($event)" aria-label="Comparación de IAFAS"/>
+   <small>— = sin registro para esta combinación; no equivale necesariamente a cero. Los nombres son los de la fuente, agrupados por nombre de IAFAS.</small>
+  </mat-card-content></mat-card>
+ }
+ }
+</section>

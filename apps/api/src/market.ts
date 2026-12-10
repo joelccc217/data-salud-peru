@@ -5,6 +5,19 @@ const groups:Record<string,string>={ipress:"dimensions->>'codigo'",distrito:"dim
 const labels:Record<string,string>={ipress:"dimensions->>'ipress'",distrito:groups.distrito,categoria:groups.categoria,provincia:groups.provincia,ambito:groups.ambito};
 const periods:Record<string,string>={total:"'Total'::text",mes:"dimensions->>'periodo'",dia:"dimensions->>'fecha'",semana:"to_char(date_trunc('week',(dimensions->>'fecha')::date),'YYYY-MM-DD')",trimestre:"substring(dimensions->>'periodo',1,4)||'-T'||(((substring(dimensions->>'periodo',6,2)::int-1)/3)+1)::text"};
 export function marketRoutes(app:FastifyInstance,db:pg.Pool){
+ app.get<{Params:{id:string}}>('/api/market/:id/financiers',async(req,reply)=>{
+  if(!await dataAuth(db,req,reply))return;
+  const id=req.params.id;
+  if(!validId(id))return reply.code(400).send({message:'ID inválido'});
+  const cut=await db.query('SELECT id,year,region,province,district FROM accreditation_imports WHERE id=$1 AND active',[id]);
+  if(!cut.rowCount)return reply.code(404).send({message:'Corte no disponible'});
+  const {rows}=await db.query(`SELECT kind,coalesce(nullif(trim(dimensions->>'iafas'),''),'Sin nombre') AS name,
+   coalesce(nullif(trim(CASE WHEN kind='producto' THEN dimensions->>'producto' ELSE dimensions->>'subcobertura' END),''),'Sin clasificación reportada') AS detail,
+   sum(acreditaciones)::text AS total
+   FROM accreditation_facts WHERE import_id=$1 AND kind IN ('producto','subcobertura')
+   GROUP BY 1,2,3 ORDER BY kind, sum(acreditaciones) DESC, name,detail`,[id]);
+  return {scope:cut.rows[0],rows};
+ });
  app.get<{Params:{id:string};Querystring:{private?:string;from?:string;to?:string;group?:string;grain?:string;category?:string;district?:string;search?:string;code?:string;fin?:string}}>('/api/market/:id',async(req,reply)=>{
   if(!await dataAuth(db,req,reply))return;
   const id=req.params.id,q=req.query;
