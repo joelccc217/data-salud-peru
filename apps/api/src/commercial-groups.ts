@@ -116,6 +116,6 @@ export function commercialRoutes(app:FastifyInstance,db:pg.Pool){
    LEFT JOIN business_unit_mapping m ON m.label=coalesce(nullif(trim(x->'dimensions'->>'subcobertura'),''),'Sin clasificación reportada')
    WHERE i.cut_id=$1 AND i.active AND i.month BETWEEN $2 AND $3 GROUP BY 1,2,3,5 ORDER BY 1`,[id,from.slice(0,7),to.slice(0,7)]);
   const months=await db.query('SELECT month,total::text FROM commercial_monthly_imports WHERE cut_id=$1 AND active AND month BETWEEN $2 AND $3 ORDER BY month',[id,from.slice(0,7),to.slice(0,7)]);
-  return {groups,months:months.rows,rows:rows.map(x=>{const g=resolveGroup(x.label,x.unit,groups);return {month:x.month,iafas:x.iafas,unit:g.name,included:g.included,total:x.total};})};
+  return {groups,months:months.rows,rows:rows.map(x=>{const g=resolveGroup(x.label,x.unit,groups);return {month:x.month,iafas:x.iafas,label:x.label,unit:g.name,included:g.included,reviewed:x.unit!==null,total:x.total};})};
  });
 }

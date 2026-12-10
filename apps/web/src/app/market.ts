@@ -1,4 +1,4 @@
-import {Component,OnInit,OnDestroy,inject} from '@angular/core';
+import {Component,Input,OnInit,OnDestroy,TemplateRef,inject} from '@angular/core';
 import {HttpClient,HttpParams} from '@angular/common/http';
 import {FormsModule} from '@angular/forms';
 import {DecimalPipe,DatePipe} from '@angular/common';
@@ -10,57 +10,86 @@ import {MatInputModule} from '@angular/material/input';
 import {MatSelectModule} from '@angular/material/select';
 import {MatCheckboxModule} from '@angular/material/checkbox';
 import {MatTableModule} from '@angular/material/table';
-import {MatTabsModule} from '@angular/material/tabs';
 import {MatProgressBarModule} from '@angular/material/progress-bar';
-import {MatSortModule,Sort} from '@angular/material/sort';
-import {CommercialEvolution} from './commercial-evolution';
+import {MatDialog,MatDialogModule,MatDialogRef} from '@angular/material/dialog';
+import {MatIconModule} from '@angular/material/icon';
+import {MatButtonToggleModule} from '@angular/material/button-toggle';
 import {displayDate,parseDate,monthLabel} from './date-format';
 type Cut={id:string;region:string;province:string;district:string;year:number;created_at:string};
-type Fact={iafas:string;label:string;unit:string;total:string;reviewed:boolean;included:boolean};
-type UnitRow={unit:string;total:number;share:number;cumulative:number;funders:number};
-type MatrixRow={name:string;total:number;values:Record<string,number>};
+type Fact={iafas:string;label:string;unit:string;total:string;reviewed:boolean;included:boolean;month?:string};
+type Monthly={months:{month:string;total:string}[];rows:Fact[]};
+type Rank={name:string;total:number;share:number;count:number;status:string;cumulative?:number};
+type Group={id:string;name:string;included:boolean};
 type Timeline={months:{month:string;total:string}[];rank:{code:string;name:string;total:string}[];coverage:{first:string|null;last:string|null};from:string;to:string};
-@Component({selector:'app-market',standalone:true,imports:[FormsModule,DecimalPipe,DatePipe,MatButtonModule,MatCardModule,MatFormFieldModule,MatInputModule,MatSelectModule,MatCheckboxModule,MatTableModule,MatTabsModule,MatProgressBarModule,MatSortModule,CommercialEvolution],templateUrl:'./market.html',styleUrl:'./market.css'})
+const sum=(rows:Fact[])=>rows.reduce((a,b)=>a+Number(b.total),0);
+@Component({selector:'app-market',standalone:true,imports:[FormsModule,DecimalPipe,DatePipe,MatButtonModule,MatCardModule,MatFormFieldModule,MatInputModule,MatSelectModule,MatCheckboxModule,MatTableModule,MatProgressBarModule,MatDialogModule,MatIconModule,MatButtonToggleModule],templateUrl:'./market.html',styleUrl:'./market.css'})
 export class Market implements OnInit,OnDestroy{
- private http=inject(HttpClient);private seq=0;private timeSeq=0;
- cuts:Cut[]=[];selected='';tab=0;facts:Fact[]=[];units:string[]=[];funders:string[]=[];chosenFunders:string[]=[];chosenUnits:string[]=[];selectedUnit='';busy=false;error='';ready=false;
- showExcluded=false;excludedTotal=0;fullTotal=0;
- unitRows:UnitRow[]=[];matrix:MatrixRow[]=[];total=0;unreviewed=0;unclassified=0;
- funderRows:{name:string;total:number;share:number}[]=[];labelRows:{name:string;total:number;status:string}[]=[];
- unitCols=['unit','total','share','cumulative','funders'];funderCols=['name','total','share'];labelCols=['name','total','status'];rankCols=['name','total','share'];monthCols=['month','total'];
- sort:Sort={active:'total',direction:'desc'};
- from='';to='';privateOnly=true;timeline:Timeline|null=null;timeBusy=false;timeError='';date=displayDate;month=monthLabel;
- get availableUnits(){return this.units.filter(u=>this.facts.some(r=>r.unit===u&&(this.showExcluded||r.included)));}
- toggleExcluded(){this.chosenUnits=this.availableUnits;this.rebuild();}
- get cut(){return this.cuts.find(x=>x.id===this.selected);}
- get matrixCols(){return ['name',...this.chosenUnits.map((_,i)=>'u'+i),'total'];}
+ @Input() admin=false;
+ private http=inject(HttpClient);private dialog=inject(MatDialog);private seq=0;private monthlySeq=0;private timeSeq=0;private dialogRef?:MatDialogRef<unknown>;
+ cuts:Cut[]=[];selected='';annual:Fact[]=[];monthly:Monthly|null=null;mode:'annual'|'monthly'='annual';from='';to='';appliedFrom='';appliedTo='';months:string[]=[];selectedMonth='';monthlyError='';monthlyBusy=false;
+ selectedUnit='';selectedFunder='';selectedLabel='';chosenFunders:string[]=[];funders:string[]=[];showExcluded=false;busy=false;error='';ready=false;
+ unitRows:Rank[]=[];funderRows:Rank[]=[];labelRows:Rank[]=[];focusRows:Fact[]=[];matrixRows:{name:string;total:number;values:Record<string,number>}[]=[];matrixUnits:string[]=[];matrixVisible:string[]=[];monthlyRows:{month:string;total:number|null;available:boolean}[]=[];
+ total=0;fullTotal=0;excludedTotal=0;unitTotal=0;focusTotal=0;topThree=0;visibleFunderCount=0;
+ unitCols=['name','total','share'];detailCols=['name','total','share'];focusCols=['month','iafas','label','total','status'];matrixSort='total';matrixAsc=false;
+ date=displayDate;month=monthLabel;
+ ipFrom='';ipTo='';privateOnly=true;timeline:Timeline|null=null;timeBusy=false;timeError='';ipCols=['name','total','share'];ipMonthCols=['month','total'];
+ groupOptions:Group[]=[];groupRevision=0;groupDraft='';groupPrevious='';groupLabel='';groupBusy=false;groupError='';groupSaved=false;
+ get cut(){return this.cuts.find(c=>c.id===this.selected);}
+ get availableMonths(){return this.monthly?.months.length??0;}
+ get matrixCols(){return ['name',...this.matrixVisible.map((_,i)=>'u'+i),'total'];}
  get timeTotal(){return this.timeline?.months.reduce((a,b)=>a+Number(b.total),0)??0;}
- get unitTotal(){return this.unitRows.find(x=>x.unit===this.selectedUnit)?.total??0;}
+ get focusTitle(){return [this.selectedUnit,this.selectedFunder,this.selectedLabel,this.selectedMonth?this.month(this.selectedMonth):''].filter(Boolean).join(' / ');}
+ get sourceText(){return this.mode==='annual'?'Acumulado del corte '+(this.cut?.year??''):'Reportes mensuales · '+this.appliedFrom+' al '+this.appliedTo+(this.selectedMonth?' · '+this.month(this.selectedMonth):'');}
  percent(a:number,b:number){return b>0?100*a/b:0;}
  async ngOnInit(){try{this.cuts=await firstValueFrom(this.http.get<Cut[]>('/api/acreditaciones/imports'));this.selected=this.cuts[0]?.id??'';await this.changeCut();}catch{this.error='No se pudieron consultar los cortes.';}}
- ngOnDestroy(){this.seq++;this.timeSeq++;}
- async changeCut(){const seq=++this.seq;this.timeSeq++;this.timeline=null;this.timeBusy=false;this.timeError='';this.ready=false;this.facts=[];this.error='';this.selectedUnit='';this.chosenFunders=[];this.chosenUnits=[];this.rebuild();if(!this.cut)return;
- this.from='01-01-'+this.cut.year;this.to='31-12-'+this.cut.year;this.busy=true;
- try{const d=await firstValueFrom(this.http.get<{rows:Fact[];units:string[]}>('/api/business-market/'+this.selected+'/units'));if(seq!==this.seq)return;this.facts=d.rows;this.units=d.units;this.funders=[...new Set(d.rows.map(r=>r.iafas))].sort((a,b)=>a.localeCompare(b,'es'));this.chosenUnits=this.availableUnits;this.ready=true;this.rebuild();}
- catch(e:any){if(seq===this.seq)this.error=e.error?.message??'No se pudo consultar el mercado.';}finally{if(seq===this.seq){this.busy=false;if(this.tab===2)void this.loadTimeline();}}
- }
- changeTab(index:number){this.tab=index;if(index===2&&!this.timeline&&!this.timeBusy)void this.loadTimeline();}
+ ngOnDestroy(){this.seq++;this.monthlySeq++;this.timeSeq++;this.dialogRef?.close();}
+ async changeCut(){const seq=++this.seq;this.monthlySeq++;this.monthlyBusy=false;this.ready=false;this.busy=false;this.annual=[];this.monthly=null;this.months=[];this.appliedFrom='';this.appliedTo='';this.error='';this.monthlyError='';this.mode='annual';this.chosenFunders=[];this.selectedUnit='';this.clearDetail(false);this.selectedMonth='';this.timeline=null;
+ const cut=this.cut;if(!cut)return;this.from=this.ipFrom='01-01-'+cut.year;this.to=this.ipTo='31-12-'+cut.year;this.busy=true;
+ try{const d=await firstValueFrom(this.http.get<{rows:Fact[]}>('/api/business-market/'+this.selected+'/units'));if(seq!==this.seq)return;this.annual=d.rows;this.ready=true;this.rebuild();void this.loadMonthly();}
+ catch(e:any){if(seq===this.seq)this.error=e.error?.message??'No se pudo consultar el mercado.';}finally{if(seq===this.seq)this.busy=false;}}
+ async loadMonthly(){const seq=++this.monthlySeq;this.monthlyError='';this.monthlyBusy=false;const cut=this.cut,a=parseDate(this.from),b=parseDate(this.to);
+ if(!cut||!a||!b||a>b||!a.startsWith(cut.year+'-')||!b.startsWith(cut.year+'-')||!a.endsWith('-01')||Number(b.slice(8))!==new Date(Date.UTC(cut.year,Number(b.slice(5,7)),0)).getUTCDate()){this.monthlyError='Selecciona meses completos dentro del año (DD-MM-AAAA).';return;}
+ this.monthlyBusy=true;
+ try{const d=await firstValueFrom(this.http.get<Monthly>('/api/commercial-months/'+this.selected+'/series',{params:new HttpParams().set('from',a).set('to',b)}));if(seq!==this.monthlySeq)return;
+ this.monthly=d;this.appliedFrom=displayDate(a);this.appliedTo=displayDate(b);this.months=Array.from({length:Number(b.slice(5,7))-Number(a.slice(5,7))+1},(_,i)=>cut.year+'-'+String(Number(a.slice(5,7))+i).padStart(2,'0'));if(!d.months.some(m=>m.month===this.selectedMonth))this.selectedMonth='';this.rebuild();}
+ catch(e:any){if(seq===this.monthlySeq)this.monthlyError=e.error?.message??'No se pudo consultar el evolutivo.';}finally{if(seq===this.monthlySeq)this.monthlyBusy=false;}}
+ changeMode(mode:'annual'|'monthly'){this.mode=mode;this.selectedMonth='';this.rebuild();}
+ clearDetail(rebuild=true){this.selectedFunder='';this.selectedLabel='';if(rebuild)this.rebuild();}
+ reset(){this.chosenFunders=[];this.showExcluded=false;this.selectedUnit='';this.selectedMonth='';this.clearDetail();}
+ selectUnit(name:string){this.selectedUnit=name;this.clearDetail();}
+ selectFunder(name:string){this.selectedFunder=this.selectedFunder===name?'':name;this.rebuild();}
+ selectLabel(name:string){this.selectedLabel=this.selectedLabel===name?'':name;this.rebuild();}
+ selectMonth(month:string){if(!this.monthly?.months.some(m=>m.month===month))return;const old=this.mode==='monthly'?this.selectedMonth:'';this.mode='monthly';this.selectedMonth=old===month?'':month;this.rebuild();}
+ private filter(rows:Fact[]){return rows.filter(r=>(this.showExcluded||r.included)&&(!this.chosenFunders.length||this.chosenFunders.includes(r.iafas)));}
+ private rank(rows:Fact[],key:'unit'|'iafas'|'label',denom:number):Rank[]{const m=new Map<string,{total:number;funders:Set<string>;reviewed:boolean}>();for(const r of rows){const k=r[key],v=m.get(k)??{total:0,funders:new Set<string>(),reviewed:true};v.total+=Number(r.total);if(Number(r.total)>0)v.funders.add(r.iafas);v.reviewed=v.reviewed&&r.reviewed;m.set(k,v);}return [...m].map(([name,v])=>({name,total:v.total,share:this.percent(v.total,denom),count:v.funders.size,status:v.reviewed?'Revisado':'Provisional'})).sort((a,b)=>b.total-a.total||a.name.localeCompare(b.name,'es'));}
  rebuild(){
- const all=this.facts.filter(r=>!this.chosenFunders.length||this.chosenFunders.includes(r.iafas));
- this.fullTotal=all.reduce((a,b)=>a+Number(b.total),0);this.excludedTotal=all.filter(r=>!r.included).reduce((a,b)=>a+Number(b.total),0);
- const rows=all.filter(r=>this.showExcluded||r.included);
- this.total=rows.reduce((a,b)=>a+Number(b.total),0);this.unreviewed=all.filter(x=>!x.reviewed).reduce((a,b)=>a+Number(b.total),0);this.unclassified=all.filter(x=>['Sin clasificar','Por clasificar'].includes(x.unit)).reduce((a,b)=>a+Number(b.total),0);
- const m=new Map<string,{total:number;funders:Set<string>}>();
- for(const x of rows){const v=m.get(x.unit)??{total:0,funders:new Set<string>()};v.total+=Number(x.total);if(Number(x.total)>0)v.funders.add(x.iafas);m.set(x.unit,v);}
- let cumulative=0;this.unitRows=[...m].map(([unit,v])=>({unit,total:v.total,share:this.percent(v.total,this.total),cumulative:0,funders:v.funders.size})).sort((a,b)=>b.total-a.total).map(r=>({...r,cumulative:cumulative+=r.share}));
- if(!this.unitRows.some(x=>x.unit===this.selectedUnit))this.selectedUnit=this.unitRows.find(x=>!['Sin clasificar','Por clasificar'].includes(x.unit))?.unit??this.unitRows[0]?.unit??'';
- const mm=new Map<string,MatrixRow>();for(const x of rows){const r=mm.get(x.iafas)??{name:x.iafas,total:0,values:Object.create(null)};r.total+=Number(x.total);r.values[x.unit]=(r.values[x.unit]??0)+Number(x.total);mm.set(x.iafas,r);}this.matrix=[...mm.values()];this.sortMatrix(this.sort);this.selectUnit(this.selectedUnit);
+ const source=this.mode==='annual'?this.annual:(this.monthly?.rows??[]);
+ this.funders=[...new Set(source.map(r=>r.iafas))].sort((a,b)=>a.localeCompare(b,'es'));this.chosenFunders=this.chosenFunders.filter(f=>this.funders.includes(f));
+ const period=source.filter(r=>!this.selectedMonth||r.month===this.selectedMonth);
+ const all=period.filter(r=>!this.chosenFunders.length||this.chosenFunders.includes(r.iafas));this.fullTotal=sum(all);this.excludedTotal=sum(all.filter(r=>!r.included));
+ const base=this.filter(period);this.total=sum(base);this.visibleFunderCount=new Set(base.filter(r=>Number(r.total)>0).map(r=>r.iafas)).size;let cumulative=0;this.unitRows=this.rank(base,'unit',this.total).map(r=>({...r,cumulative:cumulative+=r.share}));this.topThree=this.unitRows.slice(0,3).reduce((a,b)=>a+b.share,0);
+ if(!this.selectedUnit){this.selectedUnit=this.unitRows[0]?.name??'';this.clearDetail(false);}
+ const unit=base.filter(r=>r.unit===this.selectedUnit);this.unitTotal=sum(unit);
+ // Retain drilldown when a selected month lacks the combination; never substitute another service.
+ const forFunders=unit.filter(r=>!this.selectedLabel||r.label===this.selectedLabel),forLabels=unit.filter(r=>!this.selectedFunder||r.iafas===this.selectedFunder);
+ this.funderRows=this.rank(forFunders,'iafas',sum(forFunders));this.labelRows=this.rank(forLabels,'label',sum(forLabels));
+ this.focusRows=unit.filter(r=>(!this.selectedFunder||r.iafas===this.selectedFunder)&&(!this.selectedLabel||r.label===this.selectedLabel)).sort((a,b)=>Number(b.total)-Number(a.total));this.focusTotal=sum(this.focusRows);
+ const monthFacts=this.filter(this.monthly?.rows??[]).filter(r=>r.unit===this.selectedUnit&&(!this.selectedFunder||r.iafas===this.selectedFunder)&&(!this.selectedLabel||r.label===this.selectedLabel));
+ const m=new Map<string,number>();for(const r of monthFacts){if(r.month)m.set(r.month,(m.get(r.month)??0)+Number(r.total));}
+ this.monthlyRows=this.months.map(month=>({month,total:m.get(month)??null,available:!!this.monthly?.months.some(x=>x.month===month)}));
+ const mx=new Map<string,{name:string;total:number;values:Record<string,number>}>();for(const r of base){const v=mx.get(r.iafas)??{name:r.iafas,total:0,values:Object.create(null)};v.total+=Number(r.total);v.values[r.unit]=(v.values[r.unit]??0)+Number(r.total);mx.set(r.iafas,v);}this.matrixRows=[...mx.values()];this.matrixUnits=this.unitRows.map(r=>r.name);this.matrixVisible=[...this.matrixUnits];this.sortMatrix(this.matrixSort,false);
  }
- selectUnit(unit:string){this.selectedUnit=unit;const rows=this.facts.filter(r=>r.unit===unit&&(this.showExcluded||r.included)&&(!this.chosenFunders.length||this.chosenFunders.includes(r.iafas)));const m=new Map<string,number>(),l=new Map<string,{total:number;reviewed:boolean}>();for(const r of rows){m.set(r.iafas,(m.get(r.iafas)??0)+Number(r.total));const v=l.get(r.label)??{total:0,reviewed:true};v.total+=Number(r.total);v.reviewed=v.reviewed&&r.reviewed;l.set(r.label,v);}this.funderRows=[...m].map(([name,total])=>({name,total,share:this.percent(total,this.unitTotal)})).sort((a,b)=>b.total-a.total);this.labelRows=[...l].map(([name,v])=>({name,total:v.total,status:v.reviewed?'Revisado':'Provisional'})).sort((a,b)=>b.total-a.total);}
- sortMatrix(s:Sort){this.sort=s;const key=s.direction?s.active:'total',dir=s.direction==='asc'?1:-1,col=key.startsWith('u')?this.chosenUnits[Number(key.slice(1))]:undefined;this.matrix=[...this.matrix].sort((a,b)=>{if(key==='name')return dir*a.name.localeCompare(b.name,'es');const x=col?a.values[col]:a.total,y=col?b.values[col]:b.total;if(x===undefined)return y===undefined?0:1;if(y===undefined)return -1;return dir*(x-y);});}
- changeColumns(){this.sortMatrix({active:'total',direction:'desc'});}
- async loadTimeline(){const seq=++this.timeSeq;this.timeError='';this.timeline=null;this.timeBusy=false;if(!this.cut)return;const from=parseDate(this.from),to=parseDate(this.to);if(!from||!to||from>to||!from.startsWith(this.cut.year+'-')||!to.startsWith(this.cut.year+'-')){this.timeError='Usa DD-MM-AAAA y selecciona un rango válido dentro del año del corte.';return;}this.timeBusy=true;
- try{const d=await firstValueFrom(this.http.get<Timeline>('/api/business-market/'+this.selected+'/timeline',{params:new HttpParams().set('from',from).set('to',to).set('private',String(this.privateOnly))}));if(seq===this.timeSeq)this.timeline=d;}catch(e:any){if(seq===this.timeSeq)this.timeError=e.error?.message??'No se pudo consultar la evolución.';}finally{if(seq===this.timeSeq)this.timeBusy=false;}}
- setYear(){if(!this.cut)return;this.from='01-01-'+this.cut.year;this.to='31-12-'+this.cut.year;void this.loadTimeline();}
- exportMatrix(){const quote=(v:unknown)=>'"'+String(v??'').replace(/^[=+\-@\t\r]/,"'$&").replace(/"/g,'""')+'"';const csv=[['IAFAS',...this.chosenUnits,'Total subcoberturas'],...this.matrix.map(r=>[r.name,...this.chosenUnits.map(c=>r.values[c]??''),r.total])].map(r=>r.map(quote).join(';')).join('\r\n');const url=URL.createObjectURL(new Blob(['\uFEFF',csv],{type:'text/csv;charset=utf-8'}));const a=document.createElement('a');a.href=url;a.download='mercado-'+this.selected+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
+ sortMatrix(key:string,toggle=true){if(toggle)this.matrixAsc=this.matrixSort===key?!this.matrixAsc:false;this.matrixSort=key;const dir=this.matrixAsc?1:-1;this.matrixRows=[...this.matrixRows].sort((a,b)=>key==='name'?dir*a.name.localeCompare(b.name,'es'):dir*((key==='total'?a.total:a.values[key]??-1)-(key==='total'?b.total:b.values[key]??-1)));}
+ open(t:TemplateRef<unknown>){this.dialogRef=this.dialog.open(t,{width:'1120px',maxWidth:'96vw',maxHeight:'92dvh',restoreFocus:true});}
+ openIpress(t:TemplateRef<unknown>){this.open(t);void this.loadTimeline();}
+ async loadTimeline(){const seq=++this.timeSeq;this.timeline=null;this.timeError='';this.timeBusy=false;const cut=this.cut,a=parseDate(this.ipFrom),b=parseDate(this.ipTo);if(!cut||!a||!b||a>b||!a.startsWith(cut.year+'-')||!b.startsWith(cut.year+'-')){this.timeError='Rango inválido dentro del año del corte.';return;}this.timeBusy=true;
+ try{const d=await firstValueFrom(this.http.get<Timeline>('/api/business-market/'+this.selected+'/timeline',{params:new HttpParams().set('from',a).set('to',b).set('private',String(this.privateOnly))}));if(seq===this.timeSeq)this.timeline=d;}catch(e:any){if(seq===this.timeSeq)this.timeError=e.error?.message??'No se pudo consultar IPRESS.';}finally{if(seq===this.timeSeq)this.timeBusy=false;}}
+ async openClassification(t:TemplateRef<unknown>){if(!this.admin||!this.selectedLabel)return;this.groupLabel=this.selectedLabel;this.groupOptions=[];this.groupDraft='';this.groupPrevious='';this.groupError='';this.groupSaved=false;this.groupBusy=true;this.open(t);
+ try{const d=await firstValueFrom(this.http.get<{groups:Group[];revision:number;rows:{label:string;group:string}[]}>('/api/commercial-groups',{params:new HttpParams().set('cut',this.selected)}));this.groupOptions=d.groups;this.groupRevision=d.revision;this.groupPrevious=this.groupDraft=d.rows.find(r=>r.label===this.groupLabel)?.group??'';if(!this.groupDraft)this.groupError='Etiqueta no encontrada en el catálogo.';}catch{this.groupError='No se pudo consultar la clasificación.';}finally{this.groupBusy=false;}}
+ async saveClassification(){if(!this.admin||!this.groupDraft||this.groupBusy)return;this.groupBusy=true;this.groupError='';
+ try{await firstValueFrom(this.http.post('/api/commercial-groups',{revision:this.groupRevision,groups:this.groupOptions,changes:[{label:this.groupLabel,unit:this.groupDraft}]}));this.groupSaved=true;this.dialogRef?.close();const mode=this.mode,from=this.from,to=this.to,chosen=[...this.chosenFunders],excluded=this.showExcluded,unit=this.groupOptions.find(g=>g.id===this.groupDraft)?.name??'';await this.changeCut();this.from=from;this.to=to;this.mode=mode;this.showExcluded=excluded;this.chosenFunders=chosen;this.selectedUnit=unit;this.selectedLabel=this.groupLabel;await this.loadMonthly();this.rebuild();}
+ catch(e:any){this.groupError=e.error?.message??'No se pudo guardar la clasificación.';}finally{this.groupBusy=false;}}
+ exportMatrix(){this.downloadCsv([['IAFAS',...this.matrixVisible,'Total visible'],...this.matrixRows.map(r=>[r.name,...this.matrixVisible.map(u=>r.values[u]??''),r.total])],'matriz-mercado.csv');}
+ private downloadCsv(lines:unknown[][],filename:string){const quote=(v:unknown)=>'"'+String(v??'').replace(/^[=+\-@\t\r]/,"' exportFocus(){").replace(/"/g,'""')+'"';const url=URL.createObjectURL(new Blob(['\uFEFF',lines.map(r=>r.map(quote).join(';')).join('\r\n')],{type:'text/csv;charset=utf-8'}));const a=document.createElement('a');a.href=url;a.download=filename;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
+ exportFocus(){const quote=(v:unknown)=>'"'+String(v??'').replace(/^[=+\-@\t\r]/,"'$&").replace(/"/g,'""')+'"';const lines=[['Corte','Fuente','Periodo','Unidad','IAFAS','Subcobertura','Acreditaciones','Clasificación'],...this.focusRows.map(r=>[this.selected,this.sourceText,r.month?this.month(r.month):'Acumulado',r.unit,r.iafas,r.label,r.total,r.reviewed?'Revisado':'Provisional'])];const url=URL.createObjectURL(new Blob(['\uFEFF',lines.map(r=>r.map(quote).join(';')).join('\r\n')],{type:'text/csv;charset=utf-8'}));const a=document.createElement('a');a.href=url;a.download='detalle-mercado.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
 }
