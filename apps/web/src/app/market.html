@@ -6,6 +6,7 @@
 <div class="market-actions"><mat-checkbox [(ngModel)]="showExcluded" (change)="rebuild()">Incluir excluidos</mat-checkbox><button mat-button (click)="reset()">Limpiar selección</button><button mat-icon-button aria-label="Actualizar datos del corte" (click)="changeCut()" [disabled]="busy||!selected"><mat-icon>refresh</mat-icon></button></div>
 </div>
 @if(busy){<mat-progress-bar mode="indeterminate"/>}@if(error){<p class="error-message" role="alert">{{error}}</p>}@if(!selected&&!busy&&!error){<p>No hay cortes activos.</p>}
+@if(groupSaved){<p role="status">Clasificación guardada y auditada. Se actualizaron los grupos del análisis.</p>}
 @if(ready){
 <div class="market-period">
 <mat-button-toggle-group [value]="mode" (change)="changeMode($event.value)" aria-label="Fuente de análisis"><mat-button-toggle value="annual">Acumulado</mat-button-toggle><mat-button-toggle value="monthly">Mensual</mat-button-toggle></mat-button-toggle-group>
@@ -27,9 +28,10 @@
 </mat-card-content></mat-card>
 <div class="market-detail">
 <mat-card appearance="outlined"><mat-card-content class="market-content">
-<div class="market-focus-head"><div><small>2. Detalle de la selección</small><h2>{{selectedUnit||'Sin unidad seleccionada'}}</h2></div><div class="market-focus-number"><strong>{{mode==='monthly'&&!availableMonths?'—':(focusTotal|number:'1.0-0')}}</strong><small>{{mode==='monthly'&&!availableMonths?'—':(unitTotal|number:'1.0-0')}} en la unidad</small></div></div>
+<div class="market-focus-head"><div><small>2. Detalle de la selección</small><h2>{{selectedUnit||'Sin unidad seleccionada'}}</h2></div><div class="market-focus-number"><strong>{{!focusRows.length?'—':(focusTotal|number:'1.0-0')}}</strong><small>{{!unitRows.length||!selectedUnit?'—':(unitTotal|number:'1.0-0')}} en la unidad</small></div></div>
 <div class="market-actions market-breadcrumb" aria-live="polite"><span>{{selectedUnit||'Unidad'}}</span>@if(selectedFunder){<mat-icon aria-hidden="true">chevron_right</mat-icon><button mat-stroked-button (click)="selectFunder(selectedFunder)" [attr.aria-label]="'Quitar filtro '+selectedFunder">{{selectedFunder}} ×</button>}@if(selectedLabel){<mat-icon aria-hidden="true">chevron_right</mat-icon><button mat-stroked-button (click)="selectLabel(selectedLabel)" [attr.aria-label]="'Quitar filtro '+selectedLabel">{{selectedLabel}} ×</button>}@if(selectedFunder||selectedLabel){<button mat-button (click)="clearDetail()">Ver toda la unidad</button>}</div>
 <div class="market-actions"><button mat-stroked-button (click)="open(focusDialog)" [disabled]="!focusRows.length"><mat-icon>open_in_full</mat-icon>Detalle cruzado</button><button mat-button (click)="exportFocus()" [disabled]="!focusRows.length"><mat-icon>download</mat-icon>CSV</button>@if(admin&&selectedLabel){<button mat-button (click)="openClassification(groupDialog)"><mat-icon>edit</mat-icon>Reclasificar</button>}</div>
+@if(!focusRows.length&&selectedUnit){<p role="status">No hay registros para esta selección en la fuente o periodo actual. Puedes quitar los filtros o elegir otra unidad.</p>}
 <div class="market-pair">
 <section><div class="market-pane-head"><h3>Financiadores</h3><small>{{funderRows.length}} resultados</small></div>
 <div class="market-scroll" tabindex="0" role="region" aria-label="Financiadores"><table mat-table [dataSource]="funderRows">
