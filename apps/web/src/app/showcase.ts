@@ -22,12 +22,12 @@ import {MatChipsModule} from '@angular/material/chips';
 import {MatExpansionModule} from '@angular/material/expansion';
 import {MatDatepickerModule} from '@angular/material/datepicker';
 import {provideNativeDateAdapter} from '@angular/material/core';
-import {CurrencyPipe} from '@angular/common';
+import {CurrencyPipe,DatePipe} from '@angular/common';
 
 @Component({standalone:true,imports:[MatDialogModule,MatButtonModule],template:`<h2 mat-dialog-title>Confirmación de ejemplo</h2><mat-dialog-content>Esta acción es una demostración. No modifica datos reales.</mat-dialog-content><mat-dialog-actions align="end"><button mat-button mat-dialog-close>Cancelar</button><button mat-flat-button [mat-dialog-close]="true">Aceptar</button></mat-dialog-actions>`})
 class DemoDialog {}
 
-@Component({selector:'app-showcase',standalone:true,providers:[provideNativeDateAdapter()],imports:[FormsModule,CurrencyPipe,MatButtonModule,MatCardModule,MatFormFieldModule,MatInputModule,MatSelectModule,MatCheckboxModule,MatSlideToggleModule,MatRadioModule,MatIconModule,MatTableModule,MatSortModule,MatPaginatorModule,MatTabsModule,MatProgressBarModule,MatProgressSpinnerModule,MatSnackBarModule,MatDialogModule,MatTooltipModule,MatChipsModule,MatExpansionModule,MatDatepickerModule],templateUrl:'./showcase.html'})
+@Component({selector:'app-showcase',standalone:true,providers:[provideNativeDateAdapter()],imports:[FormsModule,CurrencyPipe,DatePipe,MatButtonModule,MatCardModule,MatFormFieldModule,MatInputModule,MatSelectModule,MatCheckboxModule,MatSlideToggleModule,MatRadioModule,MatIconModule,MatTableModule,MatSortModule,MatPaginatorModule,MatTabsModule,MatProgressBarModule,MatProgressSpinnerModule,MatSnackBarModule,MatDialogModule,MatTooltipModule,MatChipsModule,MatExpansionModule,MatDatepickerModule],templateUrl:'./showcase.html'})
 export class Showcase implements AfterViewInit {
  private snack=inject(MatSnackBar); private dialog=inject(MatDialog);
  name=''; city=''; selected=true; enabled=false; option='a'; search=''; tableCity='';

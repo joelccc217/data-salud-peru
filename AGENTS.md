@@ -6,3 +6,7 @@
 - Mobile first: probar 360, 600, 960, 1280, 1920 y 2560 px; contenido analítico sin max-width global; tablas con scroll local; formularios con ancho legible.
 - Reutilizar shell y patrones del catálogo Componentes. Añadir ejemplos funcionales antes de generalizar patrones nuevos. No alterar autenticación o infraestructura para cambios visuales.
 - No publicar secretos ni datos privados. Ejecutar npm run build en apps/web antes de merge.
+
+## Fechas y lectura
+- Fechas visibles y campos de rango: DD-MM-AAAA; horas de auditoría en America/Lima. Meses sin día: nombre abreviado y año o MM-AAAA en campos. API/SQL conserva ISO AAAA-MM-DD. No usar la fecha de carga como periodo del dato. Validar límites inclusivos y fechas imposibles.
+- Toda vista temporal nueva tiene filtro de rango desde/hasta y rango aplicado visible. Si la fuente no tiene fecha, mostrar acumulado del corte y no simular filtros. Mantener tablas legibles (texto de datos objetivo 15 px o mayor), números alineados, etiquetas explícitas, foco de teclado, cabecera fija y scroll local. Evitar pestañas duplicadas y componentes sin utilidad decisional.

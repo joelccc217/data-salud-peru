@@ -15,7 +15,7 @@
  <ng-container matColumnDef="city"><th mat-header-cell *matHeaderCellDef mat-sort-header>Ciudad</th><td mat-cell *matCellDef="let r">{{r.city}}</td></ng-container>
  <ng-container matColumnDef="price"><th mat-header-cell *matHeaderCellDef mat-sort-header>Precio</th><td mat-cell *matCellDef="let r" class="number">{{r.price | currency:'PEN':'S/ '}}</td></ng-container>
  <ng-container matColumnDef="presentation"><th mat-header-cell *matHeaderCellDef mat-sort-header>Presentación</th><td mat-cell *matCellDef="let r">{{r.presentation}}</td></ng-container>
- <ng-container matColumnDef="date"><th mat-header-cell *matHeaderCellDef mat-sort-header>Fecha</th><td mat-cell *matCellDef="let r">{{r.date}}</td></ng-container>
+ <ng-container matColumnDef="date"><th mat-header-cell *matHeaderCellDef mat-sort-header>Fecha</th><td mat-cell *matCellDef="let r">{{r.date | date:'dd-MM-yyyy'}}</td></ng-container>
  <tr mat-header-row *matHeaderRowDef="columns"></tr><tr mat-row *matRowDef="let row; columns: columns"></tr><tr *matNoDataRow><td [attr.colspan]="columns.length">No se encontraron resultados.</td></tr>
  </table></div><mat-paginator [pageSize]="5" [pageSizeOptions]="[5,10,25]" aria-label="Paginación de reactivos"></mat-paginator></mat-card-content></mat-card>
 </div>

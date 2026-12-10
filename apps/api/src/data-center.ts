@@ -69,10 +69,13 @@ export function dataCenterRoutes(app:FastifyInstance,db:pg.Pool){
    await c.query('COMMIT');return {ok:true};
   }catch(e){await c.query('ROLLBACK');throw e;}finally{c.release();}
  });
- app.get<{Querystring:{page?:string;size?:string;search?:string}}>('/api/data-center/audit',async(req,reply)=>{
+ app.get<{Querystring:{page?:string;size?:string;search?:string;from?:string;to?:string}}>('/api/data-center/audit',async(req,reply)=>{
   if(!await dataAuth(db,req,reply,true))return;
   const page=Math.min(10000,Math.max(0,Math.floor(Number(req.query.page)||0))),size=Math.min(100,Math.max(10,Math.floor(Number(req.query.size)||25))),search=(req.query.search??'').slice(0,200);
-  const where=" WHERE ($1='' OR strpos(lower(concat_ws(' ',actor,action,result,source,details::text)),lower($1))>0)";
-  const [count,data]=await Promise.all([db.query('SELECT count(*)::int AS count FROM data_events'+where,[search]),db.query('SELECT id,created_at,actor,source,action,result,import_id,details FROM data_events'+where+' ORDER BY created_at DESC,id DESC LIMIT $2 OFFSET $3',[search,size,page*size])]);return {count:count.rows[0].count,rows:data.rows};
+  const from=req.query.from??'',to=req.query.to??'';
+  const valid=(v:string)=>{if(!v)return true;if(!/^\d{4}-\d{2}-\d{2}$/.test(v))return false;const d=new Date(v+'T00:00:00Z');return Number.isFinite(d.getTime())&&d.toISOString().slice(0,10)===v;};
+  if(!valid(from)||!valid(to)||(from&&to&&from>to))return reply.code(400).send({message:'Rango de fechas inválido'});
+  const where=" WHERE ($1='' OR strpos(lower(concat_ws(' ',actor,action,result,source,details::text)),lower($1))>0) AND ($2='' OR (created_at AT TIME ZONE 'America/Lima')::date>=nullif($2,'')::date) AND ($3='' OR (created_at AT TIME ZONE 'America/Lima')::date<=nullif($3,'')::date)";
+  const [count,data]=await Promise.all([db.query('SELECT count(*)::int AS count FROM data_events'+where,[search,from,to]),db.query('SELECT id,created_at,actor,source,action,result,import_id,details FROM data_events'+where+' ORDER BY created_at DESC,id DESC LIMIT $4 OFFSET $5',[search,from,to,size,page*size])]);return {count:count.rows[0].count,rows:data.rows};
  });
 }

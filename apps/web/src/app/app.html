@@ -10,7 +10,7 @@
  <button mat-icon-button matSuffix type="button" [attr.aria-label]="showPassword()?'Ocultar contraseña':'Mostrar contraseña'" (click)="showPassword.update(togglePassword)"><mat-icon>{{showPassword()?'visibility_off':'visibility'}}</mat-icon></button></mat-form-field>
  <button mat-flat-button type="submit" [disabled]="busy() || !email || !password">{{busy()?'Ingresando...':'Iniciar sesión'}}</button>
  </form>@if(error()){<p class="error-message" role="alert">{{error()}}</p>}
- <small>Data Salud Perú · v0.5.0</small></mat-card-content></mat-card></main>
+ <small>Data Salud Perú · v0.6.0</small></mat-card-content></mat-card></main>
 } @else {
  <div class="shell"><mat-toolbar class="shell-toolbar"><button mat-icon-button aria-label="Alternar menú" (click)="toggleNav()"><mat-icon>menu</mat-icon></button><span class="toolbar-title">Data Salud Perú</span><button mat-icon-button [matMenuTriggerFor]="account" aria-label="Cuenta"><mat-icon>account_circle</mat-icon></button><mat-menu #account="matMenu"><button mat-menu-item (click)="logout()" [disabled]="busy()"><mat-icon>logout</mat-icon>Cerrar sesión</button></mat-menu></mat-toolbar>
  <mat-sidenav-container class="shell-container"><mat-sidenav class="shell-nav" [mode]="mobile()?'over':'side'" [opened]="mobile()?mobileOpen():desktopOpen()" (openedChange)="mobile() ? mobileOpen.set($event) : desktopOpen.set($event)">

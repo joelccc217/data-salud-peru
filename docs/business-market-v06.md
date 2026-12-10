@@ -1,0 +1,12 @@
+# V0.6 — Mercado por unidades de negocio
+
+Tres vistas de uso comercial: Unidades de negocio (Pareto con participación acumulada, financiadores y etiquetas originales), Matriz comercial (IAFAS por unidades seleccionables, ordenamiento y CSV) y Evolución e IPRESS (volumen mensual y establecimientos para un rango diario real). Se retiran del menú de mercado las fichas redundantes, tabla dinámica libre y registros originales; estos últimos siguen disponibles en Centro de datos. No se eliminan tablas ni archivos.
+
+## Metodología
+Solo subcoberturas alimenta el análisis comercial, no se suma al reporte de productos ni a IPRESS. Cada etiqueta original, recortando espacios, se asigna a una unidad; equivalencias exactas conservadoras son sugerencias provisionales. Etiquetas ambiguas quedan Por clasificar, ausencias Sin clasificar, Otros solo si corresponde. Una unidad no identificada no implica cero mercado. Administrador puede validar o modificar en Centro de datos; mapeo global por etiqueta y auditoría transaccional. El cambio afecta la lectura de cortes históricos, no sus datos originales. Las clasificaciones y cantidades se consultan en PostgreSQL, no se incluyen datos inventados. Se puede filtrar por financiadores concretos; no se infiere sector de IPRESS a partir de ellos.
+
+## Fechas
+DD-MM-AAAA en fechas visibles y entradas de rango; mes sin día se muestra como Mes AAAA. API conserva ISO. Rango diario inclusivo en Evolución e IPRESS; fuente diaria puede diferir de mensual. Fecha de último registro positivo no certifica completitud. Subcoberturas no tienen fecha: solo acumulado del corte; no se distribuyen cantidades por mes. En Centro de datos el rango filtra las fechas de carga de los últimos 500 cortes listados y la auditoría paginada en servidor (hora Perú). No altera el periodo de los datos ni el tamaño actual de PostgreSQL.
+
+## Validación
+Revisar compilación web/api, migración 004 y totales del corte existente. Verificar Rímac EPS (consulta ambulatoria 6893; chequeo odontológico 384), FOSFAP (consulta ambulatoria 4399; farmacia 3890) como ejemplos previos, y que los totales por unidad más no clasificados coincidan con la suma del reporte de subcoberturas. Validar etiqueta ambigua, confirmación de equivalencia, auditoría, rango de fechas válido e inválido, zoom, teclado y resoluciones móviles/grandes. No requiere reimportar archivos ni modificar credenciales.
