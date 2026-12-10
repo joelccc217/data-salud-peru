@@ -1,9 +1,10 @@
 import {registerLocaleData} from '@angular/common';
 import localeEsPe from '@angular/common/locales/es-PE';
-import {Component, OnInit, signal, inject, LOCALE_ID} from '@angular/core';
+import {Component, OnInit, signal, inject, effect, DestroyRef, LOCALE_ID} from '@angular/core';
+import {Title} from '@angular/platform-browser';
 import {bootstrapApplication} from '@angular/platform-browser';
 import {FormsModule} from '@angular/forms';
-import {HttpClient, provideHttpClient} from '@angular/common/http';
+import {HttpClient, provideHttpClient, withInterceptors} from '@angular/common/http';
 import {provideAnimationsAsync} from '@angular/platform-browser/animations/async';
 import {BreakpointObserver} from '@angular/cdk/layout';
 import {toSignal} from '@angular/core/rxjs-interop';
@@ -22,20 +23,36 @@ import {Showcase} from './app/showcase';
 import {Market} from './app/market';
 import {ProductionAnalysis} from './app/production-analysis';
 import {DataCenter} from './app/data-center';
+import {UrlState} from './app/url-state';
+import {SessionEvents, sessionInterceptor} from './app/session';
+type Page='home'|'components'|'accreditations'|'production'|'data-center';
+const routes:Record<Page,{path:string;title:string}>={home:{path:'/',title:'Inicio'},accreditations:{path:'/mercado',title:'Mercado sanitario'},production:{path:'/produccion',title:'Producción asistencial'},'data-center':{path:'/centro-datos',title:'Centro de datos'},components:{path:'/componentes',title:'Componentes'}};
+const pageFor=(path:string)=>(Object.keys(routes) as Page[]).find(p=>routes[p].path===path.replace(/\/+$/,'')||(p==='home'&&path==='/'));
 type User={id:string,email:string,role:string};
 @Component({selector:'app-root',standalone:true,imports:[FormsModule,MatButtonModule,MatCardModule,MatFormFieldModule,MatInputModule,MatToolbarModule,MatSidenavModule,MatListModule,MatIconModule,MatProgressSpinnerModule,MatMenuModule,Showcase,Market,ProductionAnalysis,DataCenter],templateUrl:'./app/app.html'})
 class App implements OnInit {
  user=signal<User|null>(null); loading=signal(true); busy=signal(false); error=signal(''); email=''; password='';
- showPassword=signal(false); togglePassword=(value:boolean)=>!value; page=signal<'home'|'components'|'accreditations'|'production'|'data-center'>('home'); mobileOpen=signal(false); desktopOpen=signal(true);
+ showPassword=signal(false); togglePassword=(value:boolean)=>!value; page=signal<Page>('home'); mobileOpen=signal(false); desktopOpen=signal(true);
  mobile=toSignal(inject(BreakpointObserver).observe('(max-width: 959px)').pipe(map(x=>x.matches)),{initialValue:true});
- constructor(private http:HttpClient){}
- navigate(page:'home'|'components'|'accreditations'|'production'|'data-center'){this.page.set(page);this.mobileOpen.set(false);}
+ private url=inject(UrlState);private title=inject(Title);
+ constructor(private http:HttpClient){
+  this.syncPage();
+  const sub=this.url.popped.subscribe(()=>this.syncPage());inject(DestroyRef).onDestroy(()=>sub.unsubscribe());
+  const session=inject(SessionEvents);
+  effect(()=>{if(session.expired()&&this.user()){this.user.set(null);this.password='';this.error.set('Tu sesión expiró. Inicia sesión para continuar donde estabas.');}if(session.expired())session.expired.set(false);});
+ }
+ /** La pantalla sale de la URL: permite recargar, usar Atrás/Adelante y compartir enlaces. */
+ private syncPage(){const path=this.url.path();let page=pageFor(path)??'home';if(page==='data-center'&&this.user()&&this.user()!.role!=='admin')page='home';if(path!==routes[page].path)this.url.replacePath(routes[page].path);this.page.set(page);this.title.setTitle(routes[page].title+' · Data Salud Perú');}
+ href=(page:Page)=>routes[page].path;
+ /** Clic normal navega dentro de la app; Ctrl/Cmd/Shift o botón central abren en otra pestaña. */
+ follow(e:MouseEvent,page:Page){if(e.ctrlKey||e.metaKey||e.shiftKey||e.altKey||e.button!==0)return;e.preventDefault();this.navigate(page);}
+ navigate(page:Page){this.url.go(routes[page].path);this.page.set(page);this.title.setTitle(routes[page].title+' · Data Salud Perú');this.mobileOpen.set(false);}
  toggleNav(){if(this.mobile())this.mobileOpen.update(x=>!x);else this.desktopOpen.update(x=>!x);}
- async ngOnInit(){try{this.user.set(await firstValueFrom(this.http.get<User>('/api/auth/me')));}catch{}finally{this.loading.set(false);}}
+ async ngOnInit(){try{this.user.set(await firstValueFrom(this.http.get<User>('/api/auth/me')));this.syncPage();}catch{}finally{this.loading.set(false);}}
  async login(){if(this.busy())return;this.busy.set(true);this.error.set('');
- try{this.user.set(await firstValueFrom(this.http.post<User>('/api/auth/login',{email:this.email,password:this.password})));this.password='';this.showPassword.set(false);}
+ try{this.user.set(await firstValueFrom(this.http.post<User>('/api/auth/login',{email:this.email,password:this.password})));this.syncPage();this.password='';this.showPassword.set(false);}
  catch(e:any){this.error.set(e.status===401?'Correo o contraseña incorrectos':e.status===429?'Demasiados intentos. Inténtalo en un minuto.':'No fue posible conectar con el servicio.');}finally{this.busy.set(false);}}
  async logout(){this.busy.set(true);this.error.set('');try{await firstValueFrom(this.http.post('/api/auth/logout',{}));this.user.set(null);this.navigate('home');}catch{this.error.set('No fue posible cerrar la sesión.');}finally{this.busy.set(false);}}
 }
 registerLocaleData(localeEsPe);
-bootstrapApplication(App,{providers:[provideHttpClient(),provideAnimationsAsync(),{provide:LOCALE_ID,useValue:'es-PE'}]});
+bootstrapApplication(App,{providers:[provideHttpClient(withInterceptors([sessionInterceptor])),provideAnimationsAsync(),{provide:LOCALE_ID,useValue:'es-PE'}]});

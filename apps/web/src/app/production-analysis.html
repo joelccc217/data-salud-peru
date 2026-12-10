@@ -7,8 +7,9 @@
 <mat-form-field appearance="outline" subscriptSizing="dynamic"><mat-label>Hasta (MM-AAAA)</mat-label><mat-select [(ngModel)]="to" (selectionChange)="changeRange()">@for(p of periods;track p){<mat-option [value]="p">{{month(p)}}</mat-option>}</mat-select></mat-form-field>
 <mat-form-field appearance="outline" subscriptSizing="dynamic"><mat-label>Sector</mat-label><mat-select [(ngModel)]="sector" (selectionChange)="load()"><mat-option value="">Todos los sectores</mat-option>@for(s of sectors;track s){<mat-option [value]="s">{{sectorName(s)}}</mat-option>}</mat-select></mat-form-field>
 </div>}
-@if(busy){<mat-progress-bar mode="indeterminate"/>}@if(error){<p class="error-message" role="alert">{{error}}</p>}
-@if(ready){
+@if(busy){<mat-progress-bar mode="indeterminate" aria-label="Cargando producción"/>}@if(error){<app-error-notice [message]="error" [busy]="busy" (retry)="retry()"/>}
+@if(busy&&!ready){<app-loading-skeleton label="Cargando producción"/>}
+@if(ready){<div class="market-page" [class.is-refreshing]="busy" [attr.aria-busy]="busy">
 <p class="market-note">Rango aplicado: <strong>{{applied}}</strong> · {{scopeLabel}}. Los meses sin archivo cargado no se cuentan como cero.</p>
 <div class="prod-kpis" role="group" aria-label="Servicio a analizar">
 @for(k of kpis;track k.kind){<button type="button" class="prod-kpi" [attr.aria-pressed]="kind===k.kind" (click)="selectKind(k.kind)">
@@ -31,14 +32,14 @@
 </mat-card-content></mat-card>
 
 <div class="market-detail">
-<mat-card appearance="outlined"><mat-card-content class="market-content">
+<mat-card appearance="outlined" [class.is-refreshing]="detailBusy&&!busy" [attr.aria-busy]="detailBusy"><mat-card-content class="market-content">
 <div class="market-focus-head"><div><small>{{service.label}} · {{applied}}</small><h2>{{selectedName||('Todas las IPRESS · '+scopeLabel)}}</h2></div>
-<div class="market-focus-number"><strong>{{detailTotal===null?'—':(detailTotal|number:'1.0-0')}}</strong><small>{{service.unit}}@if(kind==='E'&&cesareanRate!==null){ · {{cesareanRate|number:'1.1-1'}}% cesáreas}</small></div></div>
+<div class="market-focus-number"><strong>{{detailTotal===null?'—':(detailTotal|number:'1.0-0')}}</strong><small>{{service.unit}}@if(detailKind==='E'&&cesareanRate!==null){ · {{cesareanRate|number:'1.1-1'}}% cesáreas}</small></div></div>
 @if(ipress){<div class="market-actions"><button mat-stroked-button (click)="selectIpress(ipress)" [attr.aria-label]="'Quitar filtro '+selectedName">Ver todas las IPRESS ×</button></div>}
-@if(detailBusy){<mat-progress-bar mode="indeterminate"/>}@if(detailError){<p class="error-message" role="alert">{{detailError}}</p>}
+@if(detailBusy){<mat-progress-bar mode="indeterminate" aria-label="Cargando detalle"/>}@if(detailError){<app-error-notice [message]="detailError" [busy]="detailBusy" (retry)="loadDetail()"/>}
 @if(summary&&detailTotal===null){<p role="status">Sin dato para esta selección: la IPRESS no reportó {{service.label.toLowerCase()}} en el rango o no hay archivo cargado.</p>}
 @if(summary&&detailTotal!==null){
-@if(kind!=='E'){
+@if(detailKind!=='E'){
 <div class="prod-split">
 <section><div class="market-pane-head"><h3>Diagnósticos principales (CIE-10)</h3><small>{{dxRows.length}} diagnósticos (máx. 100)</small></div>
 <div echarts class="prod-chart" [options]="dxChart" role="img" [attr.aria-label]="'Gráfico de los 12 diagnósticos principales en '+service.label+'; la tabla siguiente tiene los valores'"></div>
@@ -92,5 +93,5 @@
 <tr mat-header-row *matHeaderRowDef="crossCols;sticky:true"></tr><tr mat-row *matRowDef="let row;columns:crossCols" [class.market-selected]="ipress===row.code"></tr><tr *matNoDataRow><td colspan="8">Sin IPRESS para el filtro.</td></tr></table></div>
 <p class="market-note">s/d: la IPRESS figura con marca NE_0001 o NE_0002 (sin dato). —: no figura en el archivo o no hay registro.</p>
 </mat-card-content></mat-card>
-}
+</div>}
 </section>

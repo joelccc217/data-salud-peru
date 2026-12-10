@@ -17,16 +17,21 @@ import {CommercialMonthImport} from './commercial-month-import';
 import {BusinessClassifications} from './business-classifications';
 import {ProductionImport} from './production-import';
 import {displayDate,parseDate} from './date-format';
+import {UrlState} from './url-state';
+import {ErrorNotice} from './error-notice';
+const tabs=['resumen','importaciones','archivos','auditoria','almacenamiento','nueva-carga','grupos','subcoberturas','produccion','fuentes'];
 @Component({standalone:true,imports:[FormsModule,MatDialogModule,MatButtonModule,MatFormFieldModule,MatInputModule],template:`<h2 mat-dialog-title>Cambiar estado del corte</h2><mat-dialog-content><p>La desactivación conserva archivos y registros, pero los retira del análisis.</p><mat-form-field appearance="outline"><mat-label>Motivo</mat-label><textarea matInput [(ngModel)]="reason" maxlength="500"></textarea></mat-form-field></mat-dialog-content><mat-dialog-actions align="end"><button mat-button mat-dialog-close>Cancelar</button><button mat-flat-button [disabled]="reason.trim().length<3" [mat-dialog-close]="reason.trim()">Confirmar</button></mat-dialog-actions>`})
 class StatusDialog{reason='';}
-@Component({selector:'app-data-center',standalone:true,imports:[FormsModule,DatePipe,DecimalPipe,JsonPipe,MatButtonModule,MatCardModule,MatTabsModule,MatTableModule,MatFormFieldModule,MatInputModule,MatPaginatorModule,MatProgressBarModule,MatDialogModule,Accreditations,BusinessClassifications,CommercialMonthImport,ProductionImport],templateUrl:'./data-center.html'})
+@Component({selector:'app-data-center',standalone:true,imports:[FormsModule,DatePipe,DecimalPipe,JsonPipe,MatButtonModule,MatCardModule,MatTabsModule,MatTableModule,MatFormFieldModule,MatInputModule,MatPaginatorModule,MatProgressBarModule,MatDialogModule,ErrorNotice,Accreditations,BusinessClassifications,CommercialMonthImport,ProductionImport],templateUrl:'./data-center.html'})
 export class DataCenter implements OnInit{
- private http=inject(HttpClient);private dialog=inject(MatDialog);
+ private http=inject(HttpClient);private dialog=inject(MatDialog);private url=inject(UrlState);
  overview:any=null;imports:any[]=[];files:any[]=[];audit:any[]=[];selected:any=null;event:any=null;
  date=displayDate;from='';to='';appliedFrom='';appliedTo='';dateError='';
  error='';busy=false;search='';page=0;size=25;count=0;tab=0;
  importCols=['date','actor','scope','files','bytes','facts','active','actions'];fileCols=['kind','filename','bytes','hash','actions'];auditCols=['date','actor','action','result','details'];storageCols=['name','table_bytes','index_bytes','total_bytes'];
- async ngOnInit(){await this.reload();}
+ /** La pestaña activa vive en la URL (?pestana=...) para recargar o compartir sin perder la ubicación. */
+ async ngOnInit(){this.tab=Math.max(0,tabs.indexOf(this.url.params().get('pestana')??''));await this.reload();}
+ changeTab(i:number){this.url.patch({pestana:i?tabs[i]:null});void this.reload();}
  bytes(v:unknown){const n=Number(v)||0;return n>=1073741824?(n/1073741824).toFixed(2)+' GB':n>=1048576?(n/1048576).toFixed(2)+' MB':n>=1024?(n/1024).toFixed(1)+' KB':n+' B';}
  get visibleImports(){return this.imports.filter(i=>{const parts=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Lima',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date(i.created_at));const day=['year','month','day'].map(k=>parts.find(p=>p.type===k)?.value??'').join('-');return (!this.appliedFrom||day>=this.appliedFrom)&&(!this.appliedTo||day<=this.appliedTo);});}
  applyDates(){const a=this.from?parseDate(this.from):'',b=this.to?parseDate(this.to):'';if(a===null||b===null||(a&&b&&a>b)){this.dateError='Usa DD-MM-AAAA y un rango válido.';return;}this.dateError='';this.appliedFrom=a;this.appliedTo=b;this.page=0;void this.loadAudit();}
