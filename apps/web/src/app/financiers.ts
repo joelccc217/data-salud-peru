@@ -39,7 +39,7 @@ export class Financiers implements OnChanges,OnDestroy{
  ngOnDestroy(){this.seq++;}
  async load(){
   const seq=++this.seq;this.rows=[];this.error='';this.selected='';this.search='';this.detailSearch='';this.rebuild(true);
-  if(!this.cutId)return;this.busy=true;
+  if(!this.cutId){this.busy=false;return;}this.busy=true;
   try{const x=await firstValueFrom(this.http.get<{rows:Row[]}>('/api/market/'+this.cutId+'/financiers'));if(seq!==this.seq)return;this.rows=x.rows;this.rebuild(true);}
   catch(e:any){if(seq===this.seq)this.error=e.error?.message??'No se pudo consultar los financiadores.';}
   finally{if(seq===this.seq)this.busy=false;}
@@ -50,7 +50,7 @@ export class Financiers implements OnChanges,OnDestroy{
   for(const x of r){const n=Number(x.total);m.set(x.name,(m.get(x.name)??0)+n);opts.set(x.detail,(opts.get(x.detail)??0)+n);}
   this.universe=[...m.values()].reduce((a,b)=>a+b,0);
   this.allRanking=[...m].map(([name,total])=>({name,total,share:this.percent(total,this.universe),rank:0})).sort((a,b)=>b.total-a.total||a.name.localeCompare(b.name,'es')).map((x,i)=>({...x,rank:i+1}));
-  if(!m.has(this.selected))this.selected=this.allRanking.find(x=>normalize(x.name)!=='sis')?.name??this.allRanking[0]?.name??'';
+  if(!m.has(this.selected))this.selected=this.allRanking[0]?.name??'';
   this.detailOptions=[...opts].sort((a,b)=>b[1]-a[1]).map(x=>x[0]);
   if(resetColumns){
    const preferred=this.kind==='subcobertura'?this.detailOptions.filter(x=>/consulta ambulatoria|chequeo|emergencia medica/.test(normalize(x))).slice(0,5):[];
@@ -58,7 +58,7 @@ export class Financiers implements OnChanges,OnDestroy{
   }
   this.rankPage=0;this.matrixPage=0;this.filter();this.profile();
  }
- filter(){const q=normalize(this.search);this.rankRows=this.allRanking.filter(x=>normalize(x.name).includes(q));this.rankPage=0;this.buildMatrix();}
+ filter(){const q=normalize(this.search);this.rankRows=this.allRanking.filter(x=>normalize(x.name).includes(q));this.rankPage=0;if(this.rankRows.length&&!this.rankRows.some(r=>r.name===this.selected)){this.selected=this.rankRows[0].name;this.detailSearch='';this.profile();}this.buildMatrix();}
  choose(name:string){this.selected=name;this.detailSearch='';this.profile();}
  profile(){
   const get=(kind:Kind):Detail[]=>{const rr=this.rows.filter(x=>x.kind===kind&&x.name===this.selected),t=rr.reduce((a,b)=>a+Number(b.total),0);return rr.map(x=>({detail:x.detail,total:Number(x.total),share:this.percent(Number(x.total),t)})).sort((a,b)=>b.total-a.total||a.detail.localeCompare(b.detail,'es'));};
