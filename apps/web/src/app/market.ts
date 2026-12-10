@@ -28,6 +28,8 @@ type Monthly={months:{month:string;total:string}[];rows:Fact[]};
 type Rank={name:string;total:number;share:number;count:number;status:string;cumulative?:number};
 type Group={id:string;name:string;included:boolean};
 type Timeline={months:{month:string;total:string}[];rank:{code:string;name:string;total:string}[];coverage:{first:string|null;last:string|null};from:string;to:string};
+/** Unidad de negocio ↔ servicio de producción SUSALUD con el que se compara. */
+const productionKinds:Record<string,string>={'Consulta externa':'B1','Emergencia':'C1','Hospitalización':'D1','Maternidad':'E','Procedimientos':'G'};
 const sum=(rows:Fact[])=>rows.reduce((a,b)=>a+Number(b.total),0);
 @Component({selector:'app-market',standalone:true,imports:[FormsModule,DecimalPipe,MatButtonModule,MatCardModule,MatFormFieldModule,MatInputModule,MatSelectModule,MatCheckboxModule,MatTableModule,MatProgressBarModule,MatDialogModule,MatIconModule,MatButtonToggleModule,NgxEchartsDirective,ErrorNotice,LoadingSkeleton],providers:[provideEchartsCore({echarts})],templateUrl:'./market.html',styleUrl:'./market.css'})
 export class Market implements OnInit,OnDestroy{
@@ -69,6 +71,12 @@ export class Market implements OnInit,OnDestroy{
  private dayTo(v:string|null|undefined){if(!isMonth(v))return v;const d=new Date(Date.UTC(Number(v.slice(0,4)),Number(v.slice(5)),0)).getUTCDate();return d+'-'+v.slice(5)+'-'+v.slice(0,4);}
  ficha(code:string){return this.filters.ipressHref(code);}
  follow(e:MouseEvent,href:string){this.url.follow(e,href);}
+ /** Meses del año del corte para los selectores de Evolución mensual: desde = día 1, hasta = último día. */
+ get yearMonths(){const y=this.cut?.year;if(!y)return [];return Array.from({length:12},(_,i)=>{const m=String(i+1).padStart(2,'0');return {label:this.month(y+'-'+m),from:'01-'+m+'-'+y,to:new Date(Date.UTC(y,i+1,0)).getUTCDate()+'-'+m+'-'+y};});}
+ /** Elegir un mes aplica el rango al instante; si quedan invertidos se intercambian. */
+ changeMonths(){const a=parseDate(this.from),b=parseDate(this.to);if(a&&b&&a>b){const ms=this.yearMonths,at=(iso:string)=>ms[Number(iso.slice(5,7))-1];this.from=at(b).from;this.to=at(a).to;}void this.loadMonthly();}
+ productionKind(unit:string){return productionKinds[unit];}
+ productionHref(k:string){return '/produccion?'+this.filters.query({servicio:k,fin:null});}
  changePrivate(){this.filters.set({sector:this.privateOnly?'PRIVADO':''});void this.loadTimeline();}
  async ngOnInit(){await this.loadCuts();}
  /** Abre el corte y filtros de la URL (enlace compartido o recarga); si el corte ya no existe, usa el más reciente. */

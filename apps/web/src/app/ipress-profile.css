@@ -7,3 +7,7 @@ a.prod-kpi{text-decoration:none}
 .ipress-link{color:var(--mat-sys-primary)}
 .ipress-link:focus-visible{outline:2px solid var(--mat-sys-primary);outline-offset:2px}
 .market-scroll th.ipress-rank,.market-scroll td.ipress-rank{min-width:0;width:3.5rem}
+.home-table{border-collapse:collapse}
+.home-table th,.home-table td{padding:6px 8px;border-bottom:1px solid var(--mat-sys-outline-variant);text-align:left;vertical-align:top}
+.home-table th{position:sticky;top:0;font-weight:500}
+.home-table .number{text-align:right}

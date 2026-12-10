@@ -1,0 +1,71 @@
+<section class="market-page">
+<header class="market-header"><div><h1>Resumen del mercado</h1><p>Indicadores clave de producción SUSALUD y acreditaciones. Cada cifra abre su detalle con los mismos filtros.</p></div></header>
+@if(empty&&!busy){<p role="status">Aún no hay producción cargada. <a class="ipress-link" href="/centro-datos?pestana=produccion" (click)="follow($event,'/centro-datos?pestana=produccion')">Cárgala en Centro de datos → Producción SUSALUD</a> (requiere rol administrador).</p>}
+@if(regions.length){<div class="market-controls">
+<mat-form-field appearance="outline" subscriptSizing="dynamic"><mat-label>Región</mat-label><mat-select [(ngModel)]="region" (selectionChange)="changeRegion()">@for(r of regions;track r.code){<mat-option [value]="r.code">{{r.name}}</mat-option>}</mat-select></mat-form-field>
+<mat-form-field appearance="outline" subscriptSizing="dynamic"><mat-label>Desde (MM-AAAA)</mat-label><mat-select [(ngModel)]="from" (selectionChange)="changeRange()">@for(p of periods;track p){<mat-option [value]="p">{{month(p)}}</mat-option>}</mat-select></mat-form-field>
+<mat-form-field appearance="outline" subscriptSizing="dynamic"><mat-label>Hasta (MM-AAAA)</mat-label><mat-select [(ngModel)]="to" (selectionChange)="changeRange()">@for(p of periods;track p){<mat-option [value]="p">{{month(p)}}</mat-option>}</mat-select></mat-form-field>
+<mat-form-field appearance="outline" subscriptSizing="dynamic"><mat-label>Sector</mat-label><mat-select [(ngModel)]="sector" (selectionChange)="load()"><mat-option value="">Todos los sectores</mat-option>@for(s of sectors;track s){<mat-option [value]="s">{{sectorName(s)}}</mat-option>}</mat-select></mat-form-field>
+</div>}
+@if(busy){<mat-progress-bar mode="indeterminate" aria-label="Cargando resumen"/>}@if(error){<app-error-notice [message]="error" [busy]="busy" (retry)="load()"/>}
+@if(ready){<div class="market-page" [class.is-refreshing]="busy" [attr.aria-busy]="busy">
+<p class="market-note">Rango aplicado: <strong>{{applied}}</strong> · {{scope}}. Los meses sin archivo no cuentan como cero.</p>
+<div class="prod-kpis">
+@for(t of tiles;track t.kind){<a class="prod-kpi" [href]="production(t.kind)" (click)="follow($event,production(t.kind))">
+<small>{{t.kind}} · {{t.label}}</small><strong>{{t.value|number:'1.0-0'}}</strong>
+<small>{{t.unit}}@if(t.share!==null){ · {{t.share|number:'1.1-1'}}% de la región}@else{ · total regional}</small>
+<small>{{t.reported|number}} de {{t.listed|number}} IPRESS con dato</small></a>}
+@if(accreditation;as a){<a class="prod-kpi" [href]="market()" (click)="follow($event,market())">
+<small>Acreditaciones SUSALUD</small><strong>{{+a.total|number:'1.0-0'}}</strong>
+<small>{{a.ipress|number}} IPRESS · todos los sectores</small><small>@if(a.months){{{a.months}} meses con reporte}@else{Sin acreditaciones mensuales en el rango}</small></a>}
+</div>
+
+<div class="market-pair">
+<mat-card appearance="outlined"><mat-card-content class="market-content">
+<div class="market-pane-head"><h3>Consultas por acreditación</h3><small>por sector</small></div>
+@if(!coverageRows.length){<p role="status">No hay IPRESS con consultas (B1) y acreditaciones en el rango.</p>}
+@else{<div class="market-scroll" tabindex="0" role="region" aria-label="Consultas por acreditación por sector"><table mat-table [dataSource]="coverageRows">
+<ng-container matColumnDef="sector"><th mat-header-cell *matHeaderCellDef>Sector</th><td mat-cell *matCellDef="let r">{{sectorName(r.sector)}}</td></ng-container>
+<ng-container matColumnDef="ipress"><th mat-header-cell *matHeaderCellDef class="number">IPRESS</th><td mat-cell *matCellDef="let r" class="number">{{r.ipress|number}}</td></ng-container>
+<ng-container matColumnDef="consultas"><th mat-header-cell *matHeaderCellDef class="number">Consultas</th><td mat-cell *matCellDef="let r" class="number">{{r.consultas|number:'1.0-0'}}</td></ng-container>
+<ng-container matColumnDef="acreditaciones"><th mat-header-cell *matHeaderCellDef class="number">Acreditaciones</th><td mat-cell *matCellDef="let r" class="number">{{r.acreditaciones|number:'1.0-0'}}</td></ng-container>
+<ng-container matColumnDef="ratio"><th mat-header-cell *matHeaderCellDef class="number">Consultas por acreditación</th><td mat-cell *matCellDef="let r" class="number">{{r.ratio|number:'1.2-2'}}</td></ng-container>
+<tr mat-header-row *matHeaderRowDef="coverageCols;sticky:true"></tr><tr mat-row *matRowDef="let row;columns:coverageCols" [class.market-selected]="row.sector===sector"></tr></table></div>}
+<p class="market-note">Solo IPRESS con ambas cifras en el rango. Una acreditación es una verificación de derecho del asegurado; menos de 1 sugiere atenciones que no pasan por consulta externa (emergencia, farmacia, laboratorio).</p>
+</mat-card-content></mat-card>
+
+<mat-card appearance="outlined"><mat-card-content class="market-content">
+<div class="market-pane-head"><h3>Camas frente a la demanda</h3><small>ocupación objetivo {{target}}%</small></div>
+@if(!bedRows.length){<p role="status">No hay hospitalización (D1) cargada en el rango.</p>}
+@else{<div class="market-scroll" tabindex="0" role="region" aria-label="Camas frente a la demanda por sector"><table mat-table [dataSource]="bedRows">
+<ng-container matColumnDef="sector"><th mat-header-cell *matHeaderCellDef>Sector</th><td mat-cell *matCellDef="let r">{{sectorName(r.sector)}}<small class="market-code">{{r.ipress}} IPRESS</small></td></ng-container>
+<ng-container matColumnDef="camas"><th mat-header-cell *matHeaderCellDef class="number">Camas</th><td mat-cell *matCellDef="let r" class="number">{{r.camas==null?'—':(r.camas|number:'1.0-0')}}</td></ng-container>
+<ng-container matColumnDef="ocupacion"><th mat-header-cell *matHeaderCellDef class="number">Ocupación</th><td mat-cell *matCellDef="let r" class="number">{{r.ocupacion==null?'—':(r.ocupacion|number:'1.1-1')+'%'}}</td></ng-container>
+<ng-container matColumnDef="needed"><th mat-header-cell *matHeaderCellDef class="number">Camas necesarias</th><td mat-cell *matCellDef="let r" class="number">{{r.needed===null?'—':(r.needed|number:'1.0-0')}}</td></ng-container>
+<ng-container matColumnDef="gap"><th mat-header-cell *matHeaderCellDef class="number">Brecha</th><td mat-cell *matCellDef="let r" class="number">{{r.gap===null?'—':(r.gap>0?'+':'')+(r.gap|number:'1.0-0')}}</td></ng-container>
+<tr mat-header-row *matHeaderRowDef="bedCols;sticky:true"></tr><tr mat-row *matRowDef="let row;columns:bedCols" [class.market-selected]="row.sector===sector"></tr></table></div>}
+<p class="market-note">Camas: promedio mensual. Necesarias = camas × ocupación ÷ {{target}}%. Brecha positiva: faltan camas para la demanda reportada; negativa: hay capacidad ociosa.</p>
+<a class="ipress-link" [href]="production('D1')" (click)="follow($event,production('D1'))">Ver hospitalización por servicio</a>
+</mat-card-content></mat-card>
+</div>
+
+<div class="market-pair">
+<mat-card appearance="outlined"><mat-card-content class="market-content">
+<div class="market-pane-head"><h3>Principales IPRESS · {{topLabel}}</h3><small>{{scope}}</small></div>
+<div class="market-scroll" tabindex="0" role="region" aria-label="Principales IPRESS"><table class="home-table">
+<thead><tr><th>IPRESS</th><th class="number">{{topUnit}}</th><th class="number">Acreditaciones</th></tr></thead>
+<tbody>@for(r of topIpress;track r.code){<tr><td><a class="ipress-link" [href]="ficha(r.code)" (click)="follow($event,ficha(r.code))">{{r.name}}</a><small class="market-code">{{r.code}} · {{r.distrito}}</small></td><td class="number">{{r.value|number:'1.0-0'}}</td><td class="number">{{r.acreditaciones===null?'—':(r.acreditaciones|number:'1.0-0')}}</td></tr>}
+@empty{<tr><td colspan="3">Sin IPRESS con dato.</td></tr>}</tbody></table></div>
+</mat-card-content></mat-card>
+
+<mat-card appearance="outlined"><mat-card-content class="market-content">
+<div class="market-pane-head"><h3>Principales diagnósticos en consulta</h3><small>B2 · atendidos</small></div>
+<div class="market-scroll" tabindex="0" role="region" aria-label="Principales diagnósticos"><table class="home-table">
+<thead><tr><th>Diagnóstico</th><th class="number">Atendidos</th></tr></thead>
+<tbody>@for(d of topDx;track d.code){<tr><td><a class="ipress-link" [href]="morbidity(d.code)" (click)="follow($event,morbidity(d.code))" [title]="'Ver IPRESS que atienden '+d.code">{{d.code}} · {{d.name}}</a></td><td class="number">{{d.total|number:'1.0-0'}}</td></tr>}
+@empty{<tr><td colspan="2">Sin B2 cargado en el rango.</td></tr>}</tbody></table></div>
+<p class="market-note">Cada diagnóstico abre el Explorador de morbilidad con las IPRESS que lo atienden.</p>
+</mat-card-content></mat-card>
+</div>
+</div>}
+</section>
