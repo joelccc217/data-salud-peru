@@ -24,11 +24,19 @@ async function lookup(db:pg.Pool,code:string){
  return rows.map(r=>({kind:r.kind,code:r.code,name:r.name,row:r.row_no,version:r.sha256,details:Object.fromEntries(r.fields.map((f:string,i:number)=>[f,r.attributes[i]]))}));
 }
 export function fieldRoutes(app:FastifyInstance,db:pg.Pool){
- app.get<{Querystring:{code?:string}}>('/api/campo/lookup',async(req,reply)=>{
+ app.post<{Body:{code?:string}}>('/api/campo/lookup',async(req,reply)=>{
   if(!await dataAuth(db,req,reply))return;
-  const code=normalizeBarcode(text(req.query.code,2048));
+  const code=normalizeBarcode(text(req.body?.code,2048));
   if(!code)return reply.code(400).send({message:'No se identificó un GTIN válido. Introduce el código numérico del envase (incluido el dígito de control).'});
   return {code,matches:await lookup(db,code)};
+ });
+ app.get<{Querystring:{q?:string}}>('/api/campo/products',async(req,reply)=>{
+  if(!await dataAuth(db,req,reply))return;
+  const q=text(req.query.q,120);if(q.length<3)return reply.code(400).send({message:'Escribe al menos tres caracteres'});
+  const {rows}=await db.query(`SELECT r.kind,r.code,r.name,i.fields,r.attributes FROM master_catalog_rows r JOIN master_catalog_imports i USING(kind)
+    WHERE r.kind IN ('gtin','ean13','cum') AND (strpos(lower(r.name),lower($1))>0 OR r.code=$1 OR EXISTS(SELECT 1 FROM unnest(r.attributes) a(v) WHERE strpos(lower(a.v),lower($1))>0))
+    ORDER BY CASE WHEN r.kind='gtin' THEN 0 WHEN r.kind='ean13' THEN 1 ELSE 2 END,r.name,r.row_no LIMIT 50`,[q]);
+  return rows.map(r=>({kind:r.kind,code:r.code,name:r.name,details:Object.fromEntries(r.fields.map((f:string,i:number)=>[f,r.attributes[i]]))}));
  });
  app.get('/api/campo/pharmacies',async(req,reply)=>{
   if(!await dataAuth(db,req,reply))return;
