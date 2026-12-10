@@ -48,6 +48,14 @@ Región por defecto: `PRODUCTION_REGIONS` (variable de entorno, por defecto `16`
 - Nacional, 4 tablas de un mes: ~30 s, 2,6 M registros, ~450 MB de datos e índices por mes (≈5,4 GB por año). Leer el B2 nacional completo usa ~1,6 GB de RAM: para todo el país conviene la terminal o subir por bloques de regiones. Antes de cargar varios años nacionales hay que decidir particionado por mes o un almacén columnar.
 - Originales: ~18 MB por mes (las 4 tablas comprimidas).
 
+## Pantalla Producción asistencial (Análisis)
+- Filtros: región, rango de meses cargados (desde/hasta) y sector (Privado por defecto). Rango aplicado visible.
+- Tarjetas por servicio (B2, C2, D2, E): total del sector, % del total regional e IPRESS con dato; al pulsar una se cambia el servicio analizado.
+- Participación por IPRESS en el servicio (% sobre todos los sectores de la región); al seleccionar una IPRESS el detalle se filtra.
+- Detalle: diagnósticos principales (CIE-10) y pirámide sexo/edad para B2/C2/D2; % de cesáreas por IPRESS para E (los partos sin tipo informado no entran en el porcentaje).
+- Servicio por sector de la región completa.
+- Producción y acreditaciones por IPRESS con exportación CSV. `s/d` = marca NE_000x; `—` = no figura o sin registro.
+- API adicional: `GET /api/produccion/panorama?from&to&region` (totales y estado de reporte por tabla y sector).
+
 ## Pendiente
-- Vistas de análisis en la web (morbilidad por IPRESS/diagnóstico, perfil por sexo y edad, % cesárea, cruce con acreditaciones). La API ya las expone.
 - Confirmar con SUSALUD la diferencia entre `NE_0001` y `NE_0002`.
