@@ -13,6 +13,14 @@ export const validId=(s:string)=>/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{
 export async function dataEvent(db:pg.Pool|pg.PoolClient,u:Actor,action:string,result:string,id:string|null,details:unknown={}){
  await db.query('INSERT INTO data_events(user_id,actor,action,result,import_id,details) VALUES($1,$2,$3,$4,$5,$6)',[u.id,u.email,action,result,id,JSON.stringify(details)]);
 }
+// Recalcula la vista consolidada multi-corte sin bloquear lecturas. Se ejecuta tras confirmar el cambio.
+let pending:Promise<void>|null=null,again=false;
+export function refreshConsolidated(db:pg.Pool,log:{error:(o:unknown,m:string)=>void}){
+ if(pending){again=true;return;}
+ pending=(async()=>{
+  do{again=false;try{await db.query('REFRESH MATERIALIZED VIEW CONCURRENTLY accreditation_facts_consolidated');}catch(e){log.error({err:e},'refresh consolidated failed');}}while(again);
+ })().finally(()=>{pending=null;});
+}
 export async function storage(db:pg.Pool){
  const {rows}=await db.query(`SELECT pg_database_size(current_database())::text AS database_bytes,
  ((SELECT coalesce(sum(octet_length(original)),0) FROM accreditation_files)+(SELECT coalesce(sum(octet_length(original)),0) FROM commercial_monthly_imports))::text AS original_bytes,
@@ -40,7 +48,7 @@ export function dataCenterRoutes(app:FastifyInstance,db:pg.Pool){
  });
  app.get('/api/data-center/imports',async(req,reply)=>{
   if(!await dataAuth(db,req,reply,true))return;
-  const {rows}=await db.query(`SELECT i.id,i.region,i.province,i.district,i.year,i.created_at,i.active,i.summaries,i.warnings,i.fingerprint,u.email AS actor,
+  const {rows}=await db.query(`SELECT i.id,i.region,i.province,i.district,i.year,i.scope_level,i.filters,i.data_as_of::text,i.created_at,i.active,i.summaries,i.warnings,i.fingerprint,u.email AS actor,
   (SELECT count(*)::int FROM accreditation_files f WHERE f.import_id=i.id) AS files,
   (SELECT coalesce(sum(octet_length(original)),0)::text FROM accreditation_files f WHERE f.import_id=i.id) AS bytes,
   (SELECT count(*)::text FROM accreditation_facts f WHERE f.import_id=i.id) AS facts
@@ -66,8 +74,20 @@ export function dataCenterRoutes(app:FastifyInstance,db:pg.Pool){
    const q=await c.query('UPDATE accreditation_imports SET active=$2 WHERE id=$1 AND active<>$2 RETURNING id',[id,req.body.active]);
    if(!q.rowCount){await c.query('ROLLBACK');return reply.code(409).send({message:'Corte inexistente o sin cambios'});}
    await dataEvent(c,u,req.body.active?'restaurar':'desactivar','exitoso',id,{reason:req.body.reason});
-   await c.query('COMMIT');return {ok:true};
+   await c.query('COMMIT');refreshConsolidated(db,req.log);return {ok:true};
   }catch(e){await c.query('ROLLBACK');throw e;}finally{c.release();}
+ });
+ // Cobertura cargada: qué años, filtros y regiones existen en la vista consolidada y tamaño de los catálogos.
+ app.get('/api/data-center/coverage',async(req,reply)=>{
+  if(!await dataAuth(db,req,reply))return;
+  const [regions,catalogs,sources]=await Promise.all([
+   db.query(`SELECT c.year,c.filters,coalesce(i.region,c.region) AS region,count(DISTINCT c.ipress_code)::int AS ipress,min(c.periodo) AS first_period,max(c.periodo) AS last_period,
+    count(DISTINCT c.import_id)::int AS cuts,max(a.data_as_of)::text AS data_as_of
+    FROM accreditation_facts_consolidated c LEFT JOIN ipress i ON i.code=c.ipress_code JOIN accreditation_imports a ON a.id=c.import_id
+    WHERE c.kind='mensual' GROUP BY 1,2,3 ORDER BY 1 DESC,3`),
+   db.query('SELECT (SELECT count(*)::int FROM ipress) AS ipress,(SELECT count(*)::int FROM iafas) AS iafas,(SELECT count(*)::int FROM geo_areas) AS geo_areas'),
+   db.query('SELECT id,name,publisher,url FROM data_sources ORDER BY id')]);
+  return {regions:regions.rows,catalogs:catalogs.rows[0],sources:sources.rows};
  });
  app.get<{Querystring:{page?:string;size?:string;search?:string;from?:string;to?:string}}>('/api/data-center/audit',async(req,reply)=>{
   if(!await dataAuth(db,req,reply,true))return;

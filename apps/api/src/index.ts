@@ -9,7 +9,7 @@ import rateLimit from '@fastify/rate-limit';
 import pg from 'pg';
 import {randomBytes, scrypt, timingSafeEqual, createHash} from 'node:crypto';
 import {promisify} from 'node:util';
-import {readFile} from 'node:fs/promises';
+import {readFile,readdir} from 'node:fs/promises';
 
 const derive = promisify(scrypt);
 const db = new pg.Pool({connectionString: process.env.DATABASE_URL, max: 10});
@@ -34,22 +34,16 @@ async function migrate() {
   await c.query('BEGIN');
   await c.query('SELECT pg_advisory_xact_lock(21012601)');
   await c.query('CREATE TABLE IF NOT EXISTS schema_migrations (version text PRIMARY KEY, applied_at timestamptz NOT NULL DEFAULT now())');
-  const exists=await c.query('SELECT 1 FROM schema_migrations WHERE version=$1',['001_auth']);
-  if(!exists.rowCount){
-   await c.query(await readFile(new URL('../migrations/001_auth.sql',import.meta.url),'utf8'));
-   await c.query('INSERT INTO schema_migrations(version) VALUES($1)',['001_auth']);
+  const dir=new URL('../migrations/',import.meta.url);
+  const files=(await readdir(dir)).filter(f=>/^\d{3}_[a-z0-9_]+\.sql$/.test(f)).sort();
+  const done=new Set((await c.query('SELECT version FROM schema_migrations')).rows.map(r=>r.version as string));
+  for(const f of files){
+   const version=f.slice(0,-4);
+   if(done.has(version))continue;
+   app.log.info({migration:version},'applying migration');
+   await c.query(await readFile(new URL(f,dir),'utf8'));
+   await c.query('INSERT INTO schema_migrations(version) VALUES($1)',[version]);
   }
-  const imported=await c.query('SELECT 1 FROM schema_migrations WHERE version=$1',['002_acreditaciones']);
- if(!imported.rowCount){
-  await c.query(await readFile(new URL('../migrations/002_acreditaciones.sql',import.meta.url),'utf8'));
-  await c.query('INSERT INTO schema_migrations(version) VALUES($1)',['002_acreditaciones']);
- }
- const dc=await c.query('SELECT 1 FROM schema_migrations WHERE version=$1',['003_data_center']);
- if(!dc.rowCount){await c.query(await readFile(new URL('../migrations/003_data_center.sql',import.meta.url),'utf8'));await c.query('INSERT INTO schema_migrations(version) VALUES($1)',['003_data_center']);}
- const bu=await c.query('SELECT 1 FROM schema_migrations WHERE version=$1',['004_business_units']);
- if(!bu.rowCount){await c.query(await readFile(new URL('../migrations/004_business_units.sql',import.meta.url),'utf8'));await c.query('INSERT INTO schema_migrations(version) VALUES($1)',['004_business_units']);}
- const cg=await c.query('SELECT 1 FROM schema_migrations WHERE version=$1',['005_commercial_groups']);
- if(!cg.rowCount){await c.query(await readFile(new URL('../migrations/005_commercial_groups.sql',import.meta.url),'utf8'));await c.query('INSERT INTO schema_migrations(version) VALUES($1)',['005_commercial_groups']);}
  const email=process.env.ADMIN_EMAIL?.trim().toLowerCase(), password=process.env.ADMIN_PASSWORD;
   if(email && password){
    if(password.length<12 || password.length>256) throw new Error('ADMIN_PASSWORD must have 12–256 characters');

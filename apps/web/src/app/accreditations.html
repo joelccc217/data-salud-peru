@@ -6,7 +6,7 @@
    <mat-card appearance="outlined"><mat-card-content class="demo-stack">
     <div class="demo-fields">
      <mat-form-field appearance="outline"><mat-label>Corte de datos</mat-label><mat-select [(ngModel)]="selected" (selectionChange)="apply()">
-      @for(s of snapshots;track s.id){<mat-option [value]="s.id">{{s.region}} {{s.province}} {{s.district}} · {{s.year}} · {{s.created_at | date:'dd-MM-yyyy HH:mm':'-0500'}}</mat-option>}
+      @for(s of snapshots;track s.id){<mat-option [value]="s.id">{{s.region}} {{s.province}} {{s.district}} · {{s.year}} · {{filterText(s.filters)}} · corte {{date(s.data_as_of)}}</mat-option>}
      </mat-select></mat-form-field>
      <mat-form-field appearance="outline"><mat-label>Reporte</mat-label><mat-select [(ngModel)]="kind" (selectionChange)="changeReport()">@for(k of reportKeys;track k){<mat-option [value]="k">{{reports[k].label}}</mat-option>}</mat-select></mat-form-field>
      <mat-form-field appearance="outline"><mat-label>Buscar en reporte</mat-label><input matInput [(ngModel)]="search" (keydown.enter)="apply()"></mat-form-field>
@@ -42,12 +42,21 @@
  @if(admin){<mat-tab label="Importar Excel">
   <section class="demo-stack">
    <mat-card appearance="outlined"><mat-card-header><mat-card-title>Nueva descarga QlikView</mat-card-title></mat-card-header><mat-card-content class="demo-stack">
-    <p>Selecciona los nueve reportes de una misma ubicación y periodo. No mezcles descargas con filtros diferentes. Deja distrito vacío si la descarga es provincial; deja provincia y distrito vacíos si es regional.</p>
+    <p>Selecciona los nueve reportes de una misma ubicación y periodo. No mezcles descargas con filtros diferentes. Deja distrito vacío si la descarga es provincial; deja provincia y distrito vacíos si es regional. Escribe NACIONAL (o deja región vacía) si la descarga es de todo el país. Una descarga más reciente reemplaza a las anteriores de las mismas IPRESS en la vista consolidada; nunca se suman.</p>
     <div class="demo-fields">
      <mat-form-field appearance="outline"><mat-label>Región</mat-label><input matInput [(ngModel)]="region" (ngModelChange)="invalidate()" [disabled]="busy"></mat-form-field>
      <mat-form-field appearance="outline"><mat-label>Provincia (opcional)</mat-label><input matInput [(ngModel)]="province" (ngModelChange)="invalidate()" [disabled]="busy"></mat-form-field>
      <mat-form-field appearance="outline"><mat-label>Distrito (opcional)</mat-label><input matInput [(ngModel)]="district" (ngModelChange)="invalidate()" [disabled]="busy"></mat-form-field>
      <mat-form-field appearance="outline"><mat-label>Año</mat-label><input matInput type="number" [(ngModel)]="year" (ngModelChange)="invalidate()" [disabled]="busy"></mat-form-field>
+     <mat-form-field appearance="outline"><mat-label>Fecha de corte (descarga)</mat-label><input matInput placeholder="DD-MM-AAAA" [(ngModel)]="asOf" (ngModelChange)="invalidate()" [disabled]="busy"><mat-hint>Día en que exportaste de QlikView</mat-hint></mat-form-field>
+    </div>
+    <h3>Filtros aplicados en QlikView</h3>
+    <p>Declara solo los filtros que marcaste además de ubicación y año. Déjalos vacíos si descargaste todo. Cortes con filtros distintos se guardan por separado (por ejemplo, Femenino y Masculino).</p>
+    <div class="demo-fields">
+     @for(f of filterFields;track f.key){
+      @if(f.options){<mat-form-field appearance="outline"><mat-label>{{f.label}}</mat-label><mat-select [(ngModel)]="filters[f.key]" (selectionChange)="invalidate()" [disabled]="busy"><mat-option value="">Todos</mat-option>@for(o of f.options;track o){<mat-option [value]="o">{{o}}</mat-option>}</mat-select></mat-form-field>}
+      @else{<mat-form-field appearance="outline"><mat-label>{{f.label}} (opcional)</mat-label><input matInput [(ngModel)]="filters[f.key]" (ngModelChange)="invalidate()" [disabled]="busy"></mat-form-field>}
+     }
     </div>
     <div class="demo-actions"><input #fileInput type="file" multiple accept=".xlsx" hidden (change)="choose($event)" [disabled]="busy"><button mat-stroked-button (click)="fileInput.click()" [disabled]="busy"><mat-icon>upload_file</mat-icon>Seleccionar nueve Excel</button><span>{{files.length}} archivos</span><button mat-flat-button (click)="inspect()" [disabled]="busy||files.length!==9">Previsualizar</button></div>
     @if(files.length){<ul>@for(f of files;track $index){<li>{{f.name}}</li>}</ul>}
