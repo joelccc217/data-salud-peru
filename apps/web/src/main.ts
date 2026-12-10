@@ -20,15 +20,16 @@ import {MatProgressSpinnerModule} from '@angular/material/progress-spinner';
 import {MatMenuModule} from '@angular/material/menu';
 import {Showcase} from './app/showcase';
 import {Market} from './app/market';
+import {ProductionAnalysis} from './app/production-analysis';
 import {DataCenter} from './app/data-center';
 type User={id:string,email:string,role:string};
-@Component({selector:'app-root',standalone:true,imports:[FormsModule,MatButtonModule,MatCardModule,MatFormFieldModule,MatInputModule,MatToolbarModule,MatSidenavModule,MatListModule,MatIconModule,MatProgressSpinnerModule,MatMenuModule,Showcase,Market,DataCenter],templateUrl:'./app/app.html'})
+@Component({selector:'app-root',standalone:true,imports:[FormsModule,MatButtonModule,MatCardModule,MatFormFieldModule,MatInputModule,MatToolbarModule,MatSidenavModule,MatListModule,MatIconModule,MatProgressSpinnerModule,MatMenuModule,Showcase,Market,ProductionAnalysis,DataCenter],templateUrl:'./app/app.html'})
 class App implements OnInit {
  user=signal<User|null>(null); loading=signal(true); busy=signal(false); error=signal(''); email=''; password='';
- showPassword=signal(false); togglePassword=(value:boolean)=>!value; page=signal<'home'|'components'|'accreditations'|'data-center'>('home'); mobileOpen=signal(false); desktopOpen=signal(true);
+ showPassword=signal(false); togglePassword=(value:boolean)=>!value; page=signal<'home'|'components'|'accreditations'|'production'|'data-center'>('home'); mobileOpen=signal(false); desktopOpen=signal(true);
  mobile=toSignal(inject(BreakpointObserver).observe('(max-width: 959px)').pipe(map(x=>x.matches)),{initialValue:true});
  constructor(private http:HttpClient){}
- navigate(page:'home'|'components'|'accreditations'|'data-center'){this.page.set(page);this.mobileOpen.set(false);}
+ navigate(page:'home'|'components'|'accreditations'|'production'|'data-center'){this.page.set(page);this.mobileOpen.set(false);}
  toggleNav(){if(this.mobile())this.mobileOpen.update(x=>!x);else this.desktopOpen.update(x=>!x);}
  async ngOnInit(){try{this.user.set(await firstValueFrom(this.http.get<User>('/api/auth/me')));}catch{}finally{this.loading.set(false);}}
  async login(){if(this.busy())return;this.busy.set(true);this.error.set('');

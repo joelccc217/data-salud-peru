@@ -1,0 +1,96 @@
+<section class="market-page">
+<header class="market-header"><div><h1>Producción asistencial</h1><p>SUSALUD B2, C2, D2 y E · atenciones reportadas por IPRESS</p></div><div class="market-actions"><button mat-stroked-button (click)="exportCross()" [disabled]="!cross.length"><mat-icon>download</mat-icon>CSV por IPRESS</button></div></header>
+@if(!regions.length&&!busy&&!error){<p role="status">No hay producción cargada. Un administrador puede importarla en Centro de datos → Producción SUSALUD.</p>}
+@if(regions.length){<div class="market-controls">
+<mat-form-field appearance="outline" subscriptSizing="dynamic"><mat-label>Región</mat-label><mat-select [(ngModel)]="region" (selectionChange)="load()">@for(r of regions;track r.code){<mat-option [value]="r.code">{{r.name}}</mat-option>}</mat-select></mat-form-field>
+<mat-form-field appearance="outline" subscriptSizing="dynamic"><mat-label>Desde (MM-AAAA)</mat-label><mat-select [(ngModel)]="from" (selectionChange)="changeRange()">@for(p of periods;track p){<mat-option [value]="p">{{month(p)}}</mat-option>}</mat-select></mat-form-field>
+<mat-form-field appearance="outline" subscriptSizing="dynamic"><mat-label>Hasta (MM-AAAA)</mat-label><mat-select [(ngModel)]="to" (selectionChange)="changeRange()">@for(p of periods;track p){<mat-option [value]="p">{{month(p)}}</mat-option>}</mat-select></mat-form-field>
+<mat-form-field appearance="outline" subscriptSizing="dynamic"><mat-label>Sector</mat-label><mat-select [(ngModel)]="sector" (selectionChange)="load()"><mat-option value="">Todos los sectores</mat-option>@for(s of sectors;track s){<mat-option [value]="s">{{sectorName(s)}}</mat-option>}</mat-select></mat-form-field>
+</div>}
+@if(busy){<mat-progress-bar mode="indeterminate"/>}@if(error){<p class="error-message" role="alert">{{error}}</p>}
+@if(ready){
+<p class="market-note">Rango aplicado: <strong>{{applied}}</strong> · {{scopeLabel}}. Los meses sin archivo cargado no se cuentan como cero.</p>
+<div class="prod-kpis" role="group" aria-label="Servicio a analizar">
+@for(k of kpis;track k.kind){<button type="button" class="prod-kpi" [attr.aria-pressed]="kind===k.kind" (click)="selectKind(k.kind)">
+<small>{{k.kind}} · {{k.label}}</small>
+@if(k.value!==k.value){<strong>—</strong><small>Sin archivo en el rango</small>}@else{<strong>{{k.value|number:'1.0-0'}}</strong>
+<small>{{k.unit}} · @if(sector){{{k.share|number:'1.1-1'}}% de la región}@else{total regional}</small>
+<small>{{k.reported|number}} de {{k.listed|number}} IPRESS con dato</small>}
+</button>}
+</div>
+
+<div class="market-board prod-board">
+<mat-card appearance="outlined" class="market-master"><mat-card-content class="market-content">
+<div class="market-pane-head"><h3>Participación por IPRESS · {{service.label}}</h3><small>{{rankRows.length}} IPRESS</small></div>
+<p class="market-note">% sobre el total regional de todos los sectores. Selecciona una IPRESS para ver su detalle.</p>
+<div class="market-scroll" tabindex="0" role="region" [attr.aria-label]="'Participación por IPRESS en '+service.label"><table mat-table [dataSource]="rankRows">
+<ng-container matColumnDef="name"><th mat-header-cell *matHeaderCellDef>IPRESS</th><td mat-cell *matCellDef="let r"><button mat-button class="market-link" [attr.aria-pressed]="ipress===r.code" (click)="selectIpress(r.code)">@if(ipress===r.code){<mat-icon aria-hidden="true">check</mat-icon>}{{r.name}}</button><small class="market-code">{{r.code}} · {{r.categoria}} · {{r.distrito}}@if(!sector){ · {{sectorName(r.sector)}}} · {{statusText(r.status[kind])}}</small><span class="market-bar" aria-hidden="true" [style.width.%]="bar(r.value,rankRows[0]?.value??0)"></span></td></ng-container>
+<ng-container matColumnDef="value"><th mat-header-cell *matHeaderCellDef class="number">{{service.unit}}</th><td mat-cell *matCellDef="let r" class="number">{{r.value===null?'—':(r.value|number:'1.0-0')}}</td></ng-container>
+<ng-container matColumnDef="share"><th mat-header-cell *matHeaderCellDef class="number">%</th><td mat-cell *matCellDef="let r" class="number">{{r.share===null?'—':(r.share|number:'1.1-1')+'%'}}</td></ng-container>
+<tr mat-header-row *matHeaderRowDef="rankCols;sticky:true"></tr><tr mat-row *matRowDef="let row;columns:rankCols" [class.market-selected]="ipress===row.code"></tr><tr *matNoDataRow><td colspan="3">Sin IPRESS para el filtro.</td></tr></table></div>
+</mat-card-content></mat-card>
+
+<div class="market-detail">
+<mat-card appearance="outlined"><mat-card-content class="market-content">
+<div class="market-focus-head"><div><small>{{service.label}} · {{applied}}</small><h2>{{selectedName||('Todas las IPRESS · '+scopeLabel)}}</h2></div>
+<div class="market-focus-number"><strong>{{detailTotal===null?'—':(detailTotal|number:'1.0-0')}}</strong><small>{{service.unit}}@if(kind==='E'&&cesareanRate!==null){ · {{cesareanRate|number:'1.1-1'}}% cesáreas}</small></div></div>
+@if(ipress){<div class="market-actions"><button mat-stroked-button (click)="selectIpress(ipress)" [attr.aria-label]="'Quitar filtro '+selectedName">Ver todas las IPRESS ×</button></div>}
+@if(detailBusy){<mat-progress-bar mode="indeterminate"/>}@if(detailError){<p class="error-message" role="alert">{{detailError}}</p>}
+@if(summary&&detailTotal===null){<p role="status">Sin dato para esta selección: la IPRESS no reportó {{service.label.toLowerCase()}} en el rango o no hay archivo cargado.</p>}
+@if(summary&&detailTotal!==null){
+@if(kind!=='E'){
+<div class="prod-split">
+<section><div class="market-pane-head"><h3>Diagnósticos principales (CIE-10)</h3><small>{{dxRows.length}} diagnósticos (máx. 100)</small></div>
+<div echarts class="prod-chart" [options]="dxChart" role="img" [attr.aria-label]="'Gráfico de los 12 diagnósticos principales en '+service.label+'; la tabla siguiente tiene los valores'"></div>
+<div class="market-scroll" tabindex="0" role="region" aria-label="Diagnósticos principales"><table mat-table [dataSource]="dxRows">
+<ng-container matColumnDef="code"><th mat-header-cell *matHeaderCellDef>CIE-10</th><td mat-cell *matCellDef="let d">{{d.code}}</td></ng-container>
+<ng-container matColumnDef="name"><th mat-header-cell *matHeaderCellDef>Diagnóstico</th><td mat-cell *matCellDef="let d">{{d.name}}</td></ng-container>
+<ng-container matColumnDef="total"><th mat-header-cell *matHeaderCellDef class="number">{{service.unit}}</th><td mat-cell *matCellDef="let d" class="number">{{d.total|number:'1.0-0'}}</td></ng-container>
+<ng-container matColumnDef="share"><th mat-header-cell *matHeaderCellDef class="number">%</th><td mat-cell *matCellDef="let d" class="number">{{d.share|number:'1.1-1'}}%</td></ng-container>
+<tr mat-header-row *matHeaderRowDef="dxCols;sticky:true"></tr><tr mat-row *matRowDef="let row;columns:dxCols"></tr></table></div></section>
+<section><div class="market-pane-head"><h3>Perfil por sexo y edad</h3><small>{{demoTotal|number:'1.0-0'}} {{service.unit}}</small></div>
+<div echarts class="prod-chart" [options]="demoChart" role="img" aria-label="Pirámide por sexo y grupo de edad; la tabla siguiente tiene los valores"></div>
+<div class="market-scroll" tabindex="0" role="region" aria-label="Perfil por sexo y edad"><table mat-table [dataSource]="demoRows">
+<ng-container matColumnDef="age"><th mat-header-cell *matHeaderCellDef>Edad (años)</th><td mat-cell *matCellDef="let r">{{r.age}}</td></ng-container>
+<ng-container matColumnDef="men"><th mat-header-cell *matHeaderCellDef class="number">Hombres</th><td mat-cell *matCellDef="let r" class="number">{{r.men===null?'—':(r.men|number:'1.0-0')}}</td></ng-container>
+<ng-container matColumnDef="women"><th mat-header-cell *matHeaderCellDef class="number">Mujeres</th><td mat-cell *matCellDef="let r" class="number">{{r.women===null?'—':(r.women|number:'1.0-0')}}</td></ng-container>
+<tr mat-header-row *matHeaderRowDef="demoCols;sticky:true"></tr><tr mat-row *matRowDef="let row;columns:demoCols"></tr></table></div></section>
+</div>}@else{
+<section><div class="market-pane-head"><h3>Cesáreas por IPRESS</h3><small>% sobre partos de cada IPRESS</small></div>
+<div echarts class="prod-chart" [options]="birthChart" role="img" aria-label="Porcentaje de cesáreas por IPRESS; la tabla siguiente tiene los valores"></div>
+<div class="market-scroll" tabindex="0" role="region" aria-label="Cesáreas por IPRESS"><table mat-table [dataSource]="birthRows">
+<ng-container matColumnDef="name"><th mat-header-cell *matHeaderCellDef>IPRESS</th><td mat-cell *matCellDef="let r">{{r.name}}<small class="market-code">{{r.code}}</small></td></ng-container>
+<ng-container matColumnDef="total"><th mat-header-cell *matHeaderCellDef class="number">Partos</th><td mat-cell *matCellDef="let r" class="number">{{r.total|number:'1.0-0'}}</td></ng-container>
+<ng-container matColumnDef="cesareas"><th mat-header-cell *matHeaderCellDef class="number">Cesáreas</th><td mat-cell *matCellDef="let r" class="number">{{r.cesareas|number:'1.0-0'}}</td></ng-container>
+<ng-container matColumnDef="rate"><th mat-header-cell *matHeaderCellDef class="number">% cesárea</th><td mat-cell *matCellDef="let r" class="number">{{r.rate|number:'1.1-1'}}%</td></ng-container>
+<tr mat-header-row *matHeaderRowDef="birthCols;sticky:true"></tr><tr mat-row *matRowDef="let row;columns:birthCols"></tr></table></div>
+@if(unspecifiedBirths){<p class="market-note">{{unspecifiedBirths|number}} partos sin tipo informado no entran en el % de cesáreas.</p>}</section>}
+}
+</mat-card-content></mat-card>
+<mat-card appearance="outlined"><mat-card-content class="market-content">
+<div class="market-pane-head"><h3>{{service.label}} por sector</h3><small>Región completa</small></div>
+<div echarts class="prod-chart-sm" [options]="sectorChart" role="img" [attr.aria-label]="service.label+' por sector; la tabla siguiente tiene los valores'"></div>
+<div class="market-scroll" tabindex="0" role="region" [attr.aria-label]="service.label+' por sector'"><table mat-table [dataSource]="sectorRows">
+<ng-container matColumnDef="sector"><th mat-header-cell *matHeaderCellDef>Sector</th><td mat-cell *matCellDef="let r">{{sectorName(r.sector)}}</td></ng-container>
+<ng-container matColumnDef="total"><th mat-header-cell *matHeaderCellDef class="number">{{service.unit}}</th><td mat-cell *matCellDef="let r" class="number">{{r.total|number:'1.0-0'}}</td></ng-container>
+<ng-container matColumnDef="share"><th mat-header-cell *matHeaderCellDef class="number">%</th><td mat-cell *matCellDef="let r" class="number">{{r.share|number:'1.1-1'}}%</td></ng-container>
+<tr mat-header-row *matHeaderRowDef="sectorCols;sticky:true"></tr><tr mat-row *matRowDef="let row;columns:sectorCols" [class.market-selected]="row.sector===sector"></tr><tr *matNoDataRow><td colspan="3">Sin archivo de {{service.label.toLowerCase()}} en el rango.</td></tr></table></div>
+</mat-card-content></mat-card>
+</div>
+</div>
+
+<mat-card appearance="outlined"><mat-card-content class="market-content">
+<div class="market-pane-head"><h3>Producción y acreditaciones por IPRESS</h3><small>{{cross.length}} IPRESS · {{scopeLabel}}</small></div>
+<p class="market-note">Acreditaciones: verificaciones de derecho registradas en SUSALUD en el mismo rango (corte consolidado sin filtros).@if(!accreditationMonths){ No hay acreditaciones mensuales cargadas para {{applied}}, por eso la columna aparece vacía.}</p>
+<div class="market-scroll" tabindex="0" role="region" aria-label="Producción y acreditaciones por IPRESS"><table mat-table [dataSource]="cross">
+<ng-container matColumnDef="name"><th mat-header-cell *matHeaderCellDef>IPRESS</th><td mat-cell *matCellDef="let c">{{c.name}}<small class="market-code">{{c.code}} · {{c.distrito}}@if(!sector){ · {{sectorName(c.sector)}}}</small></td></ng-container>
+<ng-container matColumnDef="categoria"><th mat-header-cell *matHeaderCellDef>Categoría</th><td mat-cell *matCellDef="let c">{{c.categoria}}</td></ng-container>
+@for(col of [['consultas','Consultas','B2'],['emergencias','Emergencias','C2'],['egresos','Egresos','D2'],['partos','Partos','E']];track col[0]){
+<ng-container [matColumnDef]="col[0]"><th mat-header-cell *matHeaderCellDef class="number">{{col[1]}}</th><td mat-cell *matCellDef="let c" class="number" [title]="statusText(c.status[col[2]])">{{c[col[0]]===null?(c.status[col[2]]&&c.status[col[2]]!=='reporto'?'s/d':'—'):(c[col[0]]|number:'1.0-0')}}</td></ng-container>}
+<ng-container matColumnDef="cesarea"><th mat-header-cell *matHeaderCellDef class="number">% cesárea</th><td mat-cell *matCellDef="let c" class="number">{{rate(c)===null?'—':(rate(c)|number:'1.1-1')+'%'}}</td></ng-container>
+<ng-container matColumnDef="acreditaciones"><th mat-header-cell *matHeaderCellDef class="number">Acreditaciones</th><td mat-cell *matCellDef="let c" class="number">{{c.acreditaciones===null?'—':(+c.acreditaciones|number:'1.0-0')}}</td></ng-container>
+<tr mat-header-row *matHeaderRowDef="crossCols;sticky:true"></tr><tr mat-row *matRowDef="let row;columns:crossCols" [class.market-selected]="ipress===row.code"></tr><tr *matNoDataRow><td colspan="8">Sin IPRESS para el filtro.</td></tr></table></div>
+<p class="market-note">s/d: la IPRESS figura con marca NE_0001 o NE_0002 (sin dato). —: no figura en el archivo o no hay registro.</p>
+</mat-card-content></mat-card>
+}
+</section>

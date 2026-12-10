@@ -1,0 +1,14 @@
+/* Solo layout; colores desde tokens del tema central. */
+.prod-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:8px}
+.prod-kpi{display:grid;gap:2px;text-align:left;height:auto;min-height:72px;padding:8px 12px;border:1px solid var(--mat-sys-outline-variant);border-radius:9px;background:var(--mat-sys-surface);color:var(--mat-sys-on-surface);font:inherit;cursor:pointer}
+.prod-kpi[aria-pressed=true]{background:var(--mat-sys-secondary-container);color:var(--mat-sys-on-secondary-container);border-color:var(--mat-sys-secondary)}
+.prod-kpi:focus-visible{outline:2px solid var(--mat-sys-primary);outline-offset:2px}
+.prod-kpi strong{font-size:1.4rem;font-weight:500;font-variant-numeric:tabular-nums}
+.prod-kpi small{font-size:.8125rem;color:inherit;opacity:.85}
+.prod-chart{height:300px;width:100%}
+.prod-chart-sm{height:clamp(140px,22vh,220px);width:100%}
+.prod-split{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;min-width:0}
+@media(min-width:1280px){.prod-split{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.prod-muted{color:var(--mat-sys-on-surface-variant)}
+.prod-board .market-link{hyphens:manual}
+@media(min-width:1050px){.prod-board{grid-template-columns:minmax(400px,1fr) minmax(0,1.6fr)}}

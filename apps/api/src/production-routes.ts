@@ -97,7 +97,7 @@ export function productionRoutes(app:FastifyInstance,db:pg.Pool){
    const base=`FROM production_births b JOIN (${ip}) s ON s.import_id=b.import_id AND s.ipress_code=b.ipress_code`;
    const [tot,rank,period,cov]=await Promise.all([
     db.query(`SELECT b.tipo_parto,sum(partos)::int AS partos,sum(vivos)::int AS vivos,sum(muertos)::int AS muertos ${base} GROUP BY 1 ORDER BY 1`,params),
-    db.query(`SELECT b.ipress_code AS code,n.name,n.sector,n.categoria,n.distrito,sum(partos)::int AS total,sum(partos) FILTER(WHERE tipo_parto=2)::int AS cesareas ${base} JOIN ${names} n ON n.ipress_code=b.ipress_code GROUP BY 1,2,3,4,5 ORDER BY total DESC LIMIT 500`,params),
+    db.query(`SELECT b.ipress_code AS code,n.name,n.sector,n.categoria,n.distrito,sum(partos)::int AS total,sum(partos) FILTER(WHERE tipo_parto=2)::int AS cesareas,coalesce(sum(partos) FILTER(WHERE tipo_parto>0),0)::int AS typed ${base} JOIN ${names} n ON n.ipress_code=b.ipress_code GROUP BY 1,2,3,4,5 ORDER BY total DESC LIMIT 500`,params),
     db.query(`SELECT to_char(i.period,'YYYY-MM') AS period,sum(partos)::int AS total ${base} JOIN production_imports i ON i.id=b.import_id GROUP BY 1 ORDER BY 1`,params),
     coverage]);
    return {kind,label:kindLabels.E,from,to,byType:tot.rows,rank:rank.rows,evolution:period.rows,coverage:cov.rows};
@@ -113,6 +113,25 @@ export function productionRoutes(app:FastifyInstance,db:pg.Pool){
   return {kind,label:kindLabels[kind as 'B2'],from,to,total:tot.rows[0].total,ipress:tot.rows[0].ipress,rank:rank.rows,diagnoses:dx.rows,demography:demo.rows,evolution:period.rows,coverage:cov.rows};
  });
 
+ // Panorama del rango: por tabla y sector, total y estado de reporte. Base para participación de privados en cada servicio.
+ app.get<{Querystring:{from?:string;to?:string;region?:string}}>('/api/produccion/panorama',async(req,reply)=>{
+  if(!await dataAuth(db,req,reply))return;
+  const {from='',to=''}=req.query;
+  if(!month.test(from)||!month.test(to)||from>to)return reply.code(400).send({message:'Usa from/to AAAA-MM con un rango válido'});
+  let region='';try{region=req.query.region?parseRegions(req.query.region)[0]:'';}catch(e){return reply.code(400).send({message:(e as Error).message});}
+  const params=[from+'-01',to+'-01',region];
+  const imp="SELECT id,kind,period FROM production_imports WHERE active AND period BETWEEN $1::date AND $2::date AND ($3='' OR region_code=$3)";
+  const [totals,status,periods]=await Promise.all([
+   db.query(`WITH imp AS (${imp}),
+    t AS (SELECT m.import_id,m.ipress_code,sum(atendidos) AS total FROM production_morbidity m WHERE m.import_id IN (SELECT id FROM imp) GROUP BY 1,2
+          UNION ALL SELECT b.import_id,b.ipress_code,sum(partos) FROM production_births b WHERE b.import_id IN (SELECT id FROM imp) GROUP BY 1,2)
+    SELECT imp.kind,p.sector,sum(t.total)::bigint::text AS total,count(DISTINCT t.ipress_code)::int AS ipress
+    FROM t JOIN imp ON imp.id=t.import_id JOIN production_ipress p ON p.import_id=t.import_id AND p.ipress_code=t.ipress_code GROUP BY 1,2 ORDER BY 1,3 DESC`,params),
+   db.query(`WITH imp AS (${imp}) SELECT imp.kind,p.sector,p.status,count(*)::int AS ipress FROM production_ipress p JOIN imp ON imp.id=p.import_id GROUP BY 1,2,3 ORDER BY 1,2,3`,params),
+   db.query(`WITH imp AS (${imp}) SELECT kind,array_agg(DISTINCT to_char(period,'YYYY-MM') ORDER BY to_char(period,'YYYY-MM')) AS periods FROM imp GROUP BY 1`,params)]);
+  return {from,to,region,totals:totals.rows,status:status.rows,periods:periods.rows};
+ });
+
  // Cruce por IPRESS: producción de las cuatro tablas frente a acreditaciones del mismo rango (corte consolidado sin filtros).
  app.get<{Querystring:{from?:string;to?:string;region?:string;sector?:string}}>('/api/produccion/cruce',async(req,reply)=>{
   if(!await dataAuth(db,req,reply))return;
@@ -124,13 +143,14 @@ export function productionRoutes(app:FastifyInstance,db:pg.Pool){
    st AS (SELECT p.ipress_code,jsonb_object_agg(imp.kind,p.status) AS status FROM production_ipress p JOIN imp ON imp.id=p.import_id GROUP BY 1),
    mo AS (SELECT m.ipress_code,sum(atendidos) FILTER(WHERE imp.kind='B2') AS consultas,sum(atendidos) FILTER(WHERE imp.kind='C2') AS emergencias,sum(atendidos) FILTER(WHERE imp.kind='D2') AS egresos
           FROM production_morbidity m JOIN imp ON imp.id=m.import_id GROUP BY 1),
-   bi AS (SELECT b.ipress_code,sum(partos) AS partos,sum(partos) FILTER(WHERE tipo_parto=2) AS cesareas FROM production_births b JOIN imp ON imp.id=b.import_id GROUP BY 1),
+   bi AS (SELECT b.ipress_code,sum(partos) AS partos,sum(partos) FILTER(WHERE tipo_parto=2) AS cesareas,sum(partos) FILTER(WHERE tipo_parto>0) AS typed FROM production_births b JOIN imp ON imp.id=b.import_id GROUP BY 1),
    ac AS (SELECT ipress_code,sum(acreditaciones) AS acreditaciones FROM accreditation_facts_consolidated
           WHERE kind='mensual' AND filters_key=md5('{}'::jsonb::text) AND periodo BETWEEN $5 AND $6 GROUP BY 1)
    SELECT ip.ipress_code AS code,ip.name,ip.sector,ip.categoria,ip.distrito,st.status,
-    mo.consultas::int,mo.emergencias::int,mo.egresos::int,bi.partos::int,bi.cesareas::int,ac.acreditaciones::text
+    mo.consultas::int,mo.emergencias::int,mo.egresos::int,bi.partos::int,bi.cesareas::int,bi.typed::int AS partos_tipados,ac.acreditaciones::text
    FROM ip LEFT JOIN st USING(ipress_code) LEFT JOIN mo USING(ipress_code) LEFT JOIN bi USING(ipress_code) LEFT JOIN ac USING(ipress_code)
    ORDER BY coalesce(mo.consultas,0)+coalesce(mo.emergencias,0) DESC,ip.name LIMIT 2000`,[from+'-01',to+'-01',region,(req.query.sector??'').slice(0,80),from,to]);
-  return {from,to,region,rows};
+  const ac=await db.query("SELECT count(DISTINCT periodo)::int AS months FROM accreditation_facts_consolidated WHERE kind='mensual' AND filters_key=md5('{}'::jsonb::text) AND periodo BETWEEN $1 AND $2",[from,to]);
+  return {from,to,region,accreditationMonths:ac.rows[0].months,rows};
  });
 }
