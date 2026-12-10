@@ -1,3 +1,4 @@
+import {displayDate,monthLabel} from './date-format';
 import {Component, Input, OnInit, inject} from '@angular/core';
 import {HttpClient, HttpParams} from '@angular/common/http';
 import {FormsModule} from '@angular/forms';
@@ -33,6 +34,7 @@ const reports:Record<string,{label:string;columns:string[]}>={
 };
 @Component({selector:'app-accreditations',standalone:true,imports:[FormsModule,DecimalPipe,DatePipe,MatButtonModule,MatCardModule,MatFormFieldModule,MatInputModule,MatSelectModule,MatCheckboxModule,MatTableModule,MatPaginatorModule,MatSortModule,MatProgressBarModule,MatTabsModule,MatIconModule],templateUrl:'./accreditations.html'})
 export class Accreditations implements OnInit {
+ date=displayDate;month=monthLabel;
  @Input() admin=false;
  @Input() uploadOnly=false;
  private http=inject(HttpClient);
@@ -74,7 +76,7 @@ export class Accreditations implements OnInit {
  async query(){
   const seq=++this.request;this.queryError='';this.rows=[];this.count=0;this.total='0';
   if(!this.selected){this.loading=false;return;}this.loading=true;
-  const params=new HttpParams().set('kind',this.kind).set('search',this.search).set('private',String(this.canPrivate&&this.privateOnly)).set('period',this.canPeriod?this.period:'').set('page',this.page).set('size',this.size).set('sort',this.sort).set('direction',this.direction);
+  const params=new HttpParams().set('kind',this.kind).set('search',this.search).set('private',String(this.canPrivate&&this.privateOnly)).set('period',this.canPeriod&&/^\d{2}-\d{4}$/.test(this.period)?this.period.slice(3)+'-'+this.period.slice(0,2):'').set('page',this.page).set('size',this.size).set('sort',this.sort).set('direction',this.direction);
   try{const result=await firstValueFrom(this.http.get<{rows:Fact[];count:number;total:string}>('/api/acreditaciones/imports/'+this.selected+'/facts',{params}));if(seq===this.request){this.rows=result.rows;this.count=result.count;this.total=result.total;}}
   catch(e:any){if(seq===this.request)this.queryError=e.error?.message??'No se pudo consultar el reporte.';}finally{if(seq===this.request)this.loading=false;}
  }
