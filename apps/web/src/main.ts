@@ -1,3 +1,5 @@
+import {registerLocaleData} from '@angular/common';
+import localeEsPe from '@angular/common/locales/es-PE';
 import {Component, OnInit, signal, inject} from '@angular/core';
 import {bootstrapApplication} from '@angular/platform-browser';
 import {FormsModule} from '@angular/forms';
@@ -34,4 +36,5 @@ class App implements OnInit {
  catch(e:any){this.error.set(e.status===401?'Correo o contraseña incorrectos':e.status===429?'Demasiados intentos. Inténtalo en un minuto.':'No fue posible conectar con el servicio.');}finally{this.busy.set(false);}}
  async logout(){this.busy.set(true);this.error.set('');try{await firstValueFrom(this.http.post('/api/auth/logout',{}));this.user.set(null);this.navigate('home');}catch{this.error.set('No fue posible cerrar la sesión.');}finally{this.busy.set(false);}}
 }
+registerLocaleData(localeEsPe);
 bootstrapApplication(App,{providers:[provideHttpClient(),provideAnimationsAsync()]});
