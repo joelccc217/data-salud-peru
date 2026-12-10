@@ -1,6 +1,7 @@
 server {
  listen 80;
  server_name _;
+ client_max_body_size 26m;
  root /usr/share/nginx/html;
  index index.html;
  location /api/ {
@@ -8,6 +9,7 @@ server {
   set $backend "${API_UPSTREAM}";
   proxy_pass http://$backend;
   proxy_set_header Host $host;
+  proxy_read_timeout 120s;
  }
  location / { try_files $uri $uri/ /index.html; }
 }

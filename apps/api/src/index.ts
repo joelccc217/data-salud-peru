@@ -1,4 +1,5 @@
 import Fastify from 'fastify';
+import {accreditationRoutes} from './accreditation-routes.js';
 import cookie from '@fastify/cookie';
 import rateLimit from '@fastify/rate-limit';
 import pg from 'pg';
@@ -34,7 +35,12 @@ async function migrate() {
    await c.query(await readFile(new URL('../migrations/001_auth.sql',import.meta.url),'utf8'));
    await c.query('INSERT INTO schema_migrations(version) VALUES($1)',['001_auth']);
   }
-  const email=process.env.ADMIN_EMAIL?.trim().toLowerCase(), password=process.env.ADMIN_PASSWORD;
+  const imported=await c.query('SELECT 1 FROM schema_migrations WHERE version=$1',['002_acreditaciones']);
+ if(!imported.rowCount){
+  await c.query(await readFile(new URL('../migrations/002_acreditaciones.sql',import.meta.url),'utf8'));
+  await c.query('INSERT INTO schema_migrations(version) VALUES($1)',['002_acreditaciones']);
+ }
+ const email=process.env.ADMIN_EMAIL?.trim().toLowerCase(), password=process.env.ADMIN_PASSWORD;
   if(email && password){
    if(password.length<12 || password.length>256) throw new Error('ADMIN_PASSWORD must have 12–256 characters');
    await c.query('INSERT INTO users(email,password_hash,role) VALUES($1,$2,$3) ON CONFLICT(email) DO NOTHING',[email,await hash(password),'admin']);
@@ -91,4 +97,5 @@ app.post('/api/auth/logout',async(req,reply)=>{
 });
 if(!process.env.DATABASE_URL || !process.env.PUBLIC_ORIGIN)throw new Error('DATABASE_URL and PUBLIC_ORIGIN required');
 await migrate();
+accreditationRoutes(app,db);
 await app.listen({host:'0.0.0.0',port:3000});
