@@ -13,7 +13,7 @@ export class FieldIntelligence implements OnInit,OnDestroy{
  private http=inject(HttpClient);@ViewChild('video',{static:true}) video!:ElementRef<HTMLVideoElement>;
  pharmacies:any[]=[];visits:any[]=[];observations:any[]=[];comparison:any[]=[];
  pharmacyId='';visitId='';pharmacyName='';district='Iquitos';address='';adding=false;
- code='';resolved='';matches:Match[]=[];selected:Match|null=null;manualName='';presentation='';units:number|null=null;price:number|null=null;availability='disponible';
+ productQuery='';products:any[]=[];productDetails:any=null;code='';resolved='';matches:Match[]=[];selected:Match|null=null;manualName='';presentation='';units:number|null=null;price:number|null=null;availability='disponible';
  busy=false;camera=false;error='';message='';private controls:{stop:()=>void;switchTorch?:(on:boolean)=>Promise<void>}|null=null;private epoch=0;torch=false;private alive=true;
  ngOnInit(){void this.run(()=>this.loadPharmacies());}
  ngOnDestroy(){this.alive=false;this.stop();}
@@ -29,7 +29,9 @@ export class FieldIntelligence implements OnInit,OnDestroy{
  private async loadObservations(){this.observations=this.visitId?await this.get<any[]>('observations',{visitId:this.visitId}):[];}
  reset(){this.resolved='';this.matches=[];this.selected=null;this.manualName='';this.presentation='';this.units=null;this.price=null;this.comparison=[];this.availability='disponible';}
  choose(m:Match){this.selected=m;this.presentation=m.details['PRESENTACION']??m.details['Presentac']??'';const v=m.details['UNIDADENVASE']??m.details['Fracciones']??'';this.units=/^\d+$/.test(v)&&Number(v)>0?Number(v):null;}
- search(){this.stop();const input=this.code.trim();this.reset();this.message='';return this.run(async()=>{const x=await this.get<{code:string;matches:Match[]}>('lookup',{code:input});this.resolved=x.code;this.code=x.code;this.matches=x.matches;if(x.matches.length===1)this.choose(x.matches[0]);else if(x.matches.length>1&&x.matches.filter(m=>m.kind==='gtin').length===1)this.choose(x.matches.find(m=>m.kind==='gtin')!);await this.loadComparison();});}
+ search(){this.stop();const input=this.code.trim();this.reset();this.message='';return this.run(async()=>{const x=await this.post<{code:string;matches:Match[]}>('lookup',{code:input});this.resolved=x.code;this.code=x.code;this.matches=x.matches;if(x.matches.length===1)this.choose(x.matches[0]);else if(x.matches.length>1&&x.matches.filter(m=>m.kind==='gtin').length===1)this.choose(x.matches.find(m=>m.kind==='gtin')!);await this.loadComparison();});}
+ searchProducts(){return this.run(async()=>{this.productDetails=null;this.products=await this.get<any[]>('products',{q:this.productQuery});});}
+ useProduct(p:any){this.productDetails=p;if(p.kind!=='cum'){this.code=p.code;void this.search();}}
  private async loadComparison(){this.comparison=await this.get<any[]>('compare',{code:this.resolved});}
  save(){return this.run(async()=>{await this.post('observations',{visitId:this.visitId,code:this.resolved,name:this.manualName,kind:this.selected?.kind,row:this.selected?.row,version:this.selected?.version,presentation:this.presentation,units:this.units,price:this.price,availability:this.availability});await this.loadObservations();await this.loadComparison();this.message='Observación guardada. Puedes escanear el siguiente producto.';});}
  get canSave(){return !!this.visitId&&!!this.resolved&&!!(this.selected||(!this.matches.length&&this.manualName.trim()))&&(this.price===null||this.price>=0)&&(this.units===null||(Number.isInteger(this.units)&&this.units>0));}
