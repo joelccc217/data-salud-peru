@@ -1,7 +1,7 @@
 import type {FastifyInstance} from 'fastify';
 import type pg from 'pg';
 import {dataAuth,dataEvent,validId} from './data-center.js';
-import {parseProduction,parseRegions,summarize,departments,kindLabels,productionKinds,PRODUCTION_MAX_BYTES,PRODUCTION_PARSER_VERSION} from './production-parser.js';
+import {parseProduction,parseRegions,summarize,departments,kindLabels,totalLabels,productionKinds,analysisKinds,PRODUCTION_MAX_BYTES,PRODUCTION_PARSER_VERSION} from './production-parser.js';
 import {storeProduction} from './production-store.js';
 
 type UploadQuery={filename?:string;kind?:string;regions?:string;fingerprint?:string};
@@ -20,7 +20,7 @@ export function productionRoutes(app:FastifyInstance,db:pg.Pool){
 
  app.get('/api/produccion/config',async(req,reply)=>{
   if(!await dataAuth(db,req,reply))return;
-  return {departments:Object.entries(departments).sort(([a],[b])=>a.localeCompare(b)).map(([code,name])=>({code,name})),defaultRegions:parseRegions(undefined),kinds:productionKinds.map(k=>({kind:k,label:kindLabels[k]})),maxBytes:PRODUCTION_MAX_BYTES};
+  return {departments:Object.entries(departments).sort(([a],[b])=>a.localeCompare(b)).map(([code,name])=>({code,name})),defaultRegions:parseRegions(undefined),kinds:productionKinds.map(k=>({kind:k,label:kindLabels[k],totalLabel:totalLabels[k]})),maxBytes:PRODUCTION_MAX_BYTES};
  });
 
  app.post<{Querystring:UploadQuery}>('/api/produccion/preview',options,async(req,reply)=>{
@@ -83,7 +83,7 @@ export function productionRoutes(app:FastifyInstance,db:pg.Pool){
  app.get<{Querystring:{kind?:string;from?:string;to?:string;region?:string;sector?:string;ipress?:string}}>('/api/produccion/resumen',async(req,reply)=>{
   if(!await dataAuth(db,req,reply))return;
   const q=req.query,kind=(q.kind??'B2').toUpperCase();
-  if(!productionKinds.some(k=>k===kind))return reply.code(400).send({message:'Tipo inválido'});
+  if(!analysisKinds.some(k=>k===kind))return reply.code(400).send({message:'Tipo inválido'});
   const from=q.from??'',to=q.to??'';
   if(!month.test(from)||!month.test(to)||from>to)return reply.code(400).send({message:'Usa from/to AAAA-MM con un rango válido'});
   let region='';try{region=q.region?parseRegions(q.region)[0]:'';}catch(e){return reply.code(400).send({message:(e as Error).message});}
@@ -120,7 +120,7 @@ export function productionRoutes(app:FastifyInstance,db:pg.Pool){
   if(!month.test(from)||!month.test(to)||from>to)return reply.code(400).send({message:'Usa from/to AAAA-MM con un rango válido'});
   let region='';try{region=req.query.region?parseRegions(req.query.region)[0]:'';}catch(e){return reply.code(400).send({message:(e as Error).message});}
   const params=[from+'-01',to+'-01',region];
-  const imp="SELECT id,kind,period FROM production_imports WHERE active AND period BETWEEN $1::date AND $2::date AND ($3='' OR region_code=$3)";
+  const imp="SELECT id,kind,period FROM production_imports WHERE active AND kind IN ('B2','C2','D2','E') AND period BETWEEN $1::date AND $2::date AND ($3='' OR region_code=$3)";
   const [totals,status,periods]=await Promise.all([
    db.query(`WITH imp AS (${imp}),
     t AS (SELECT m.import_id,m.ipress_code,sum(atendidos) AS total FROM production_morbidity m WHERE m.import_id IN (SELECT id FROM imp) GROUP BY 1,2
@@ -138,7 +138,7 @@ export function productionRoutes(app:FastifyInstance,db:pg.Pool){
   const {from='',to=''}=req.query;
   if(!month.test(from)||!month.test(to)||from>to)return reply.code(400).send({message:'Usa from/to AAAA-MM con un rango válido'});
   let region='';try{region=req.query.region?parseRegions(req.query.region)[0]:'';}catch(e){return reply.code(400).send({message:(e as Error).message});}
-  const {rows}=await db.query(`WITH imp AS (SELECT id,kind FROM production_imports WHERE active AND period BETWEEN $1::date AND $2::date AND ($3='' OR region_code=$3)),
+  const {rows}=await db.query(`WITH imp AS (SELECT id,kind FROM production_imports WHERE active AND kind IN ('B2','C2','D2','E') AND period BETWEEN $1::date AND $2::date AND ($3='' OR region_code=$3)),
    ip AS (SELECT DISTINCT ON (p.ipress_code) p.ipress_code,p.name,p.sector,p.categoria,p.distrito FROM production_ipress p JOIN imp ON imp.id=p.import_id WHERE ($4='' OR p.sector=$4) ORDER BY p.ipress_code,p.import_id),
    st AS (SELECT p.ipress_code,jsonb_object_agg(imp.kind,p.status) AS status FROM production_ipress p JOIN imp ON imp.id=p.import_id GROUP BY 1),
    mo AS (SELECT m.ipress_code,sum(atendidos) FILTER(WHERE imp.kind='B2') AS consultas,sum(atendidos) FILTER(WHERE imp.kind='C2') AS emergencias,sum(atendidos) FILTER(WHERE imp.kind='D2') AS egresos
