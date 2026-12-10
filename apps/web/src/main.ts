@@ -54,6 +54,13 @@ class App implements OnInit {
  /** Clic normal navega dentro de la app; Ctrl/Cmd/Shift o botón central abren en otra pestaña. */
  follow(e:MouseEvent,page:Page){if(e.ctrlKey||e.metaKey||e.shiftKey||e.altKey||e.button!==0)return;e.preventDefault();this.navigate(page);}
  navigate(page:Page){this.url.go(routes[page].path,this.query(page));this.page.set(page);this.title.setTitle(routes[page].title+' · Data Salud Perú');this.mobileOpen.set(false);}
+ readonly dcGroups=[
+ {label:'Gestión',items:[{key:'resumen',label:'Resumen'},{key:'importaciones',label:'Importaciones'},{key:'archivos',label:'Archivos originales'},{key:'nueva-carga',label:'Nueva carga'}]},
+ {label:'Fuentes y clasificación',items:[{key:'fuentes',label:'Acreditaciones'},{key:'subcoberturas',label:'Subcoberturas'},{key:'produccion',label:'Producción SUSALUD'},{key:'catalogos',label:'Catálogos maestros'},{key:'grupos',label:'Constructor de grupos'}]},
+ {label:'Control',items:[{key:'auditoria',label:'Auditoría'},{key:'almacenamiento',label:'Almacenamiento'}]}];
+ dcHref(key:string){return '/centro-datos'+(key==='resumen'?'':'?pestana='+key);}
+ dcActive(key:string){return (this.url.params().get('pestana')||'resumen')===key;}
+ followDc(e:MouseEvent,key:string){this.url.follow(e,this.dcHref(key));}
  toggleNav(){if(this.mobile())this.mobileOpen.update(x=>!x);else this.desktopOpen.update(x=>!x);}
  async ngOnInit(){try{this.user.set(await firstValueFrom(this.http.get<User>('/api/auth/me')));this.syncPage();}catch{}finally{this.loading.set(false);}}
  async login(){if(this.busy())return;this.busy.set(true);this.error.set('');
