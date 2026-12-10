@@ -11,9 +11,9 @@ import {MatSelectModule} from '@angular/material/select';
 import {MatTableModule} from '@angular/material/table';
 import {MatProgressBarModule} from '@angular/material/progress-bar';
 import {monthLabel} from './date-format';
-type Config={departments:{code:string;name:string}[];defaultRegions:string[];kinds:{kind:string;label:string}[];maxBytes:number};
+type Config={departments:{code:string;name:string}[];defaultRegions:string[];kinds:{kind:string;label:string;totalLabel:string}[];maxBytes:number};
 type Region={code:string;name:string;rows:number;facts:number;total:number;warnings:string[];ipress:number;reported:number;ne0001:number;ne0002:number;private:number};
-type Preview={kind:string;label:string;period:string;filename:string;bytes:number;rowsRead:number;rowsMatched:number;warnings:string[];fingerprint:string;regions:Region[];replaces:string[];alreadyLoaded:string[]};
+type Preview={kind:string;label:string;totalLabel:string;period:string;filename:string;bytes:number;rowsRead:number;rowsMatched:number;warnings:string[];fingerprint:string;regions:Region[];replaces:string[];alreadyLoaded:string[]};
 @Component({selector:'app-production-import',standalone:true,imports:[FormsModule,DatePipe,DecimalPipe,MatButtonModule,MatCardModule,MatFormFieldModule,MatInputModule,MatSelectModule,MatTableModule,MatProgressBarModule],templateUrl:'./production-import.html'})
 export class ProductionImport implements OnInit{
  private http=inject(HttpClient);
@@ -22,6 +22,8 @@ export class ProductionImport implements OnInit{
  regionCols=['region','ipress','status','facts','total'];cols=['period','kind','region','total','ipress','file','date','active','actions'];
  async ngOnInit(){try{this.config=await firstValueFrom(this.http.get<Config>('/api/produccion/config'));this.regions=this.config.defaultRegions;await this.loadHistory();}catch(e:any){this.error=e.error?.message??'No se pudo consultar la configuración';}}
  get allRegions(){return !!this.config&&this.regions.length===this.config.departments.length;}
+ kindLabel(k:string){return this.config?.kinds.find(x=>x.kind===k)?.label??'';}
+ totalLabel(k:string){return this.config?.kinds.find(x=>x.kind===k)?.totalLabel??'';}
  regionNames(codes:string[]){return codes.map(c=>this.config?.departments.find(d=>d.code===c)?.name??c).join(', ');}
  choose(e:Event){this.file=(e.target as HTMLInputElement).files?.[0]??null;this.invalidate();}
  invalidate(){this.preview=null;this.message='';}

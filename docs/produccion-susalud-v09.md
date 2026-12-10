@@ -59,3 +59,19 @@ Región por defecto: `PRODUCTION_REGIONS` (variable de entorno, por defecto `16`
 
 ## Pendiente
 - Confirmar con SUSALUD la diferencia entre `NE_0001` y `NE_0002`.
+
+## V0.10 — B1, D1 y G (migración 008)
+| Tabla | Contenido | Se guarda en | Oct-2026 nacional | Oct-2026 Loreto |
+|---|---|---|---|---|
+| B1 | Consulta externa por sexo y grupo de edad: atenciones médicas, no médicas y personas atendidas | `production_outpatient` | 140 mil filas | 1.208 filas · 154.190 atenciones |
+| D1 | Hospitalización por servicio (UPS): ingresos, egresos, estancias, pacientes-cama, camas, días-cama disponibles y fallecidos | `production_hospital_services` | 7.681 filas | 114 filas · 3.271 egresos · 15 IPRESS con dato |
+| G | Procedimientos por código y servicio que los realizó | `production_procedures` | 762 mil registros | 6.532 filas · 289.397 procedimientos |
+
+- Cada cifra es una columna propia y puede ser `NULL` (NE_000x en esa columna): nunca cero. Una fila es "sin dato" solo si todas sus cifras son NE_000x.
+- G trae nombres de procedimiento entre comillas con `;` y saltos de línea: el lector junta las líneas hasta cerrar las comillas.
+- B1 trae a veces cifras como `544,00`: se aceptan si los decimales son cero.
+- D1 repite a veces el mismo servicio en varias filas con las mismas camas: ingresos, egresos, estancias y fallecidos se suman; camas y días-cama se cuentan una vez por par distinto.
+- Catálogos nuevos: `health_services` (UPS, de D1 y G) y `procedures` (de G).
+- El diccionario D1 nombra `NRO_TOTAL_CAMAS_DISPONIB` la columna que el archivo publica como `DIAS_CAMA_DISPONIBLE`: se aceptan ambas.
+- Se importan desde la misma pantalla y la misma terminal (`--kind B1|D1|G` opcional; se detectan por cabecera). La pantalla Producción asistencial sigue usando solo B2, C2, D2 y E.
+- Nacional, las 3 tablas de un mes: 13 s, ~105 MB en BD (G ocupa 86 MB).

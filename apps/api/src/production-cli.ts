@@ -1,5 +1,5 @@
 // Importa tablas de producción SUSALUD desde la terminal (útil para archivos nacionales grandes).
-// Uso: node dist/production-cli.js [--regions 16|LORETO|todas] [--kind B2|C2|D2|E] [--dry-run] archivo.csv.gz [...]
+// Uso: node dist/production-cli.js [--regions 16|LORETO|todas] [--kind B1|B2|C2|D1|D2|E|G] [--dry-run] archivo.csv.gz [...]
 // Sin --regions usa PRODUCTION_REGIONS o, si no existe, Loreto (16). Requiere DATABASE_URL y migraciones aplicadas.
 import pg from 'pg';
 import {readFile} from 'node:fs/promises';
@@ -11,7 +11,7 @@ const args=process.argv.slice(2);
 const opt=(name:string)=>{const i=args.indexOf(name);if(i<0)return undefined;const v=args[i+1];args.splice(i,2);return v;};
 const flag=(name:string)=>{const i=args.indexOf(name);if(i<0)return false;args.splice(i,1);return true;};
 const regionsArg=opt('--regions'),kind=opt('--kind'),dry=flag('--dry-run');
-if(!args.length){console.error('Uso: production-cli [--regions 16|LORETO|todas] [--kind B2|C2|D2|E] [--dry-run] archivo.csv.gz ...');process.exit(2);}
+if(!args.length){console.error('Uso: production-cli [--regions 16|LORETO|todas] [--kind B1|B2|C2|D1|D2|E|G] [--dry-run] archivo.csv.gz ...');process.exit(2);}
 const regions=parseRegions(regionsArg);
 const db=dry?null:new pg.Pool({connectionString:process.env.DATABASE_URL,max:1});
 if(db&&!process.env.DATABASE_URL){console.error('DATABASE_URL requerido');process.exit(2);}
