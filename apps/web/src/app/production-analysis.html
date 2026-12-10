@@ -1,5 +1,5 @@
 <section class="market-page">
-<header class="market-header"><div><h1>Producción asistencial</h1><p>SUSALUD B2, C2, D2 y E · atenciones reportadas por IPRESS</p></div><div class="market-actions"><button mat-stroked-button (click)="exportCross()" [disabled]="!cross.length"><mat-icon>download</mat-icon>CSV por IPRESS</button></div></header>
+<header class="market-header"><div><h1>Producción asistencial</h1><p>SUSALUD · consulta externa, emergencia, hospitalización, partos y procedimientos reportados por IPRESS</p></div><div class="market-actions"><button mat-stroked-button (click)="exportCross()" [disabled]="!cross.length"><mat-icon>download</mat-icon>CSV por IPRESS</button></div></header>
 @if(!regions.length&&!busy&&!error){<p role="status">No hay producción cargada. Un administrador puede importarla en Centro de datos → Producción SUSALUD.</p>}
 @if(regions.length){<div class="market-controls">
 <mat-form-field appearance="outline" subscriptSizing="dynamic"><mat-label>Región</mat-label><mat-select [(ngModel)]="region" (selectionChange)="load()">@for(r of regions;track r.code){<mat-option [value]="r.code">{{r.name}}</mat-option>}</mat-select></mat-form-field>
@@ -39,16 +39,55 @@
 @if(detailBusy){<mat-progress-bar mode="indeterminate" aria-label="Cargando detalle"/>}@if(detailError){<app-error-notice [message]="detailError" [busy]="detailBusy" (retry)="loadDetail()"/>}
 @if(summary&&detailTotal===null){<p role="status">Sin dato para esta selección: la IPRESS no reportó {{service.label.toLowerCase()}} en el rango o no hay archivo cargado.</p>}
 @if(summary&&detailTotal!==null){
-@if(detailKind!=='E'){
+@if(view==='demo'){<div class="prod-stats" role="list" aria-label="Indicadores">
+@if(detailKind==='B1'){<div role="listitem"><small>Atenciones médicas</small><strong>{{summary.metrics?.medicas==null?'—':(summary.metrics!.medicas|number:'1.0-0')}}</strong></div>
+<div role="listitem"><small>Atenciones no médicas</small><strong>{{summary.metrics?.no_medicas==null?'—':(summary.metrics!.no_medicas|number:'1.0-0')}}</strong></div>}
+<div role="listitem"><small>Personas atendidas</small><strong>{{summary.metrics?.personas==null?'—':(summary.metrics!.personas|number:'1.0-0')}}</strong></div>
+<div role="listitem"><small>Atenciones por persona</small><strong>{{perPerson===null?'—':(perPerson|number:'1.2-2')}}</strong></div></div>}
+@if(view==='hosp'){<div class="prod-stats" role="list" aria-label="Indicadores hospitalarios">
+<div role="listitem"><small>Camas (promedio mensual)</small><strong>{{summary.hospital?.camas==null?'—':(summary.hospital!.camas|number:'1.0-1')}}</strong></div>
+<div role="listitem"><small>Ocupación de camas</small><strong>{{summary.hospital?.ocupacion==null?'—':(summary.hospital!.ocupacion|number:'1.1-1')+'%'}}</strong></div>
+<div role="listitem"><small>Estancia media</small><strong>{{summary.hospital?.permanencia==null?'—':(summary.hospital!.permanencia|number:'1.1-1')+' días'}}</strong></div>
+<div role="listitem"><small>Mortalidad hospitalaria</small><strong>{{summary.hospital?.mortalidad==null?'—':(summary.hospital!.mortalidad|number:'1.2-2')+'%'}}</strong></div>
+<div role="listitem"><small>Ingresos</small><strong>{{summary.hospital?.ingresos==null?'—':(summary.hospital!.ingresos|number:'1.0-0')}}</strong></div></div>
+<section><div class="market-pane-head"><h3>Servicios de hospitalización</h3><small>{{hospRows.length}} servicios</small></div>
+<div echarts class="prod-chart" [options]="hospChart" role="img" aria-label="Egresos por servicio de hospitalización; la tabla siguiente tiene los valores"></div>
+<div class="market-scroll" tabindex="0" role="region" aria-label="Servicios de hospitalización"><table mat-table [dataSource]="hospRows">
+<ng-container matColumnDef="name"><th mat-header-cell *matHeaderCellDef>Servicio</th><td mat-cell *matCellDef="let r">{{r.name}}<small class="market-code">{{r.code}} · {{r.ipress}} IPRESS</small></td></ng-container>
+<ng-container matColumnDef="camas"><th mat-header-cell *matHeaderCellDef class="number">Camas</th><td mat-cell *matCellDef="let r" class="number">{{r.camas==null?'—':(r.camas|number:'1.0-1')}}</td></ng-container>
+<ng-container matColumnDef="egresos"><th mat-header-cell *matHeaderCellDef class="number">Egresos</th><td mat-cell *matCellDef="let r" class="number">{{r.egresos==null?'—':(r.egresos|number:'1.0-0')}}</td></ng-container>
+<ng-container matColumnDef="ocupacion"><th mat-header-cell *matHeaderCellDef class="number">% ocupación</th><td mat-cell *matCellDef="let r" class="number">{{r.ocupacion==null?'—':(r.ocupacion|number:'1.1-1')+'%'}}</td></ng-container>
+<ng-container matColumnDef="permanencia"><th mat-header-cell *matHeaderCellDef class="number">Estancia media (días)</th><td mat-cell *matCellDef="let r" class="number">{{r.permanencia==null?'—':(r.permanencia|number:'1.1-1')}}</td></ng-container>
+<ng-container matColumnDef="mortalidad"><th mat-header-cell *matHeaderCellDef class="number">% mortalidad</th><td mat-cell *matCellDef="let r" class="number">{{r.mortalidad==null?'—':(r.mortalidad|number:'1.2-2')+'%'}}</td></ng-container>
+<tr mat-header-row *matHeaderRowDef="hospCols;sticky:true"></tr><tr mat-row *matRowDef="let row;columns:hospCols"></tr></table></div>
+<p class="market-note">Ocupación = pacientes-día ÷ días-cama disponibles; estancia media = días de estancia ÷ egresos; mortalidad = fallecidos ÷ egresos. Cada indicador usa solo filas con ambas cifras informadas. Una ocupación sobre 100 % es lo que reporta la IPRESS a SUSALUD.</p></section>}
+@if(view==='proc'){<div class="market-detail">
+<section><div class="market-pane-head"><h3>Procedimientos principales</h3><small>{{procRows.length}} procedimientos (máx. 100)</small></div>
+<div echarts class="prod-chart" [options]="procChart" role="img" aria-label="Los 12 procedimientos principales; la tabla siguiente tiene los valores"></div>
+<div class="market-scroll" tabindex="0" role="region" aria-label="Procedimientos principales"><table mat-table [dataSource]="procRows">
+<ng-container matColumnDef="code"><th mat-header-cell *matHeaderCellDef>Código</th><td mat-cell *matCellDef="let d">{{d.code}}</td></ng-container>
+<ng-container matColumnDef="name"><th mat-header-cell *matHeaderCellDef>Procedimiento</th><td mat-cell *matCellDef="let d">{{d.name}}</td></ng-container>
+<ng-container matColumnDef="total"><th mat-header-cell *matHeaderCellDef class="number">Cantidad</th><td mat-cell *matCellDef="let d" class="number">{{d.total|number:'1.0-0'}}</td></ng-container>
+<ng-container matColumnDef="share"><th mat-header-cell *matHeaderCellDef class="number">%</th><td mat-cell *matCellDef="let d" class="number">{{d.share|number:'1.1-1'}}%</td></ng-container>
+<ng-container matColumnDef="ipress"><th mat-header-cell *matHeaderCellDef class="number">IPRESS</th><td mat-cell *matCellDef="let d" class="number">{{d.ipress|number}}</td></ng-container>
+<tr mat-header-row *matHeaderRowDef="procCols;sticky:true"></tr><tr mat-row *matRowDef="let row;columns:procCols"></tr></table></div></section>
+<section><div class="market-pane-head"><h3>Servicio que realiza el procedimiento</h3><small>{{upsRows.length}} servicios</small></div>
+<div class="market-scroll" tabindex="0" role="region" aria-label="Procedimientos por servicio"><table mat-table [dataSource]="upsRows">
+<ng-container matColumnDef="name"><th mat-header-cell *matHeaderCellDef>Servicio (UPS)</th><td mat-cell *matCellDef="let u">{{u.name}}<small class="market-code">{{u.code}}</small></td></ng-container>
+<ng-container matColumnDef="total"><th mat-header-cell *matHeaderCellDef class="number">Cantidad</th><td mat-cell *matCellDef="let u" class="number">{{u.total|number:'1.0-0'}}</td></ng-container>
+<ng-container matColumnDef="share"><th mat-header-cell *matHeaderCellDef class="number">%</th><td mat-cell *matCellDef="let u" class="number">{{u.share|number:'1.1-1'}}%</td></ng-container>
+<ng-container matColumnDef="procedimientos"><th mat-header-cell *matHeaderCellDef class="number">Códigos distintos</th><td mat-cell *matCellDef="let u" class="number">{{u.procedimientos|number}}</td></ng-container>
+<tr mat-header-row *matHeaderRowDef="upsCols;sticky:true"></tr><tr mat-row *matRowDef="let row;columns:upsCols"></tr></table></div></section></div>}
+@if(view==='dx'||view==='demo'){
 <div class="prod-split">
-<section><div class="market-pane-head"><h3>Diagnósticos principales (CIE-10)</h3><small>{{dxRows.length}} diagnósticos (máx. 100)</small></div>
+@if(view==='dx'){<section><div class="market-pane-head"><h3>Diagnósticos principales (CIE-10)</h3><small>{{dxRows.length}} diagnósticos (máx. 100)</small></div>
 <div echarts class="prod-chart" [options]="dxChart" role="img" [attr.aria-label]="'Gráfico de los 12 diagnósticos principales en '+service.label+'; la tabla siguiente tiene los valores'"></div>
 <div class="market-scroll" tabindex="0" role="region" aria-label="Diagnósticos principales"><table mat-table [dataSource]="dxRows">
 <ng-container matColumnDef="code"><th mat-header-cell *matHeaderCellDef>CIE-10</th><td mat-cell *matCellDef="let d">{{d.code}}</td></ng-container>
 <ng-container matColumnDef="name"><th mat-header-cell *matHeaderCellDef>Diagnóstico</th><td mat-cell *matCellDef="let d">{{d.name}}</td></ng-container>
 <ng-container matColumnDef="total"><th mat-header-cell *matHeaderCellDef class="number">{{service.unit}}</th><td mat-cell *matCellDef="let d" class="number">{{d.total|number:'1.0-0'}}</td></ng-container>
 <ng-container matColumnDef="share"><th mat-header-cell *matHeaderCellDef class="number">%</th><td mat-cell *matCellDef="let d" class="number">{{d.share|number:'1.1-1'}}%</td></ng-container>
-<tr mat-header-row *matHeaderRowDef="dxCols;sticky:true"></tr><tr mat-row *matRowDef="let row;columns:dxCols"></tr></table></div></section>
+<tr mat-header-row *matHeaderRowDef="dxCols;sticky:true"></tr><tr mat-row *matRowDef="let row;columns:dxCols"></tr></table></div></section>}
 <section><div class="market-pane-head"><h3>Perfil por sexo y edad</h3><small>{{demoTotal|number:'1.0-0'}} {{service.unit}}</small></div>
 <div echarts class="prod-chart" [options]="demoChart" role="img" aria-label="Pirámide por sexo y grupo de edad; la tabla siguiente tiene los valores"></div>
 <div class="market-scroll" tabindex="0" role="region" aria-label="Perfil por sexo y edad"><table mat-table [dataSource]="demoRows">
@@ -56,7 +95,7 @@
 <ng-container matColumnDef="men"><th mat-header-cell *matHeaderCellDef class="number">Hombres</th><td mat-cell *matCellDef="let r" class="number">{{r.men===null?'—':(r.men|number:'1.0-0')}}</td></ng-container>
 <ng-container matColumnDef="women"><th mat-header-cell *matHeaderCellDef class="number">Mujeres</th><td mat-cell *matCellDef="let r" class="number">{{r.women===null?'—':(r.women|number:'1.0-0')}}</td></ng-container>
 <tr mat-header-row *matHeaderRowDef="demoCols;sticky:true"></tr><tr mat-row *matRowDef="let row;columns:demoCols"></tr></table></div></section>
-</div>}@else{
+</div>}@if(view==='births'){
 <section><div class="market-pane-head"><h3>Cesáreas por IPRESS</h3><small>% sobre partos de cada IPRESS</small></div>
 <div echarts class="prod-chart" [options]="birthChart" role="img" aria-label="Porcentaje de cesáreas por IPRESS; la tabla siguiente tiene los valores"></div>
 <div class="market-scroll" tabindex="0" role="region" aria-label="Cesáreas por IPRESS"><table mat-table [dataSource]="birthRows">
@@ -86,11 +125,12 @@
 <div class="market-scroll" tabindex="0" role="region" aria-label="Producción y acreditaciones por IPRESS"><table mat-table [dataSource]="cross">
 <ng-container matColumnDef="name"><th mat-header-cell *matHeaderCellDef>IPRESS</th><td mat-cell *matCellDef="let c">{{c.name}}<small class="market-code">{{c.code}} · {{c.distrito}}@if(!sector){ · {{sectorName(c.sector)}}}</small></td></ng-container>
 <ng-container matColumnDef="categoria"><th mat-header-cell *matHeaderCellDef>Categoría</th><td mat-cell *matCellDef="let c">{{c.categoria}}</td></ng-container>
-@for(col of [['consultas','Consultas','B2'],['emergencias','Emergencias','C2'],['egresos','Egresos','D2'],['partos','Partos','E']];track col[0]){
-<ng-container [matColumnDef]="col[0]"><th mat-header-cell *matHeaderCellDef class="number">{{col[1]}}</th><td mat-cell *matCellDef="let c" class="number" [title]="statusText(c.status[col[2]])">{{c[col[0]]===null?(c.status[col[2]]&&c.status[col[2]]!=='reporto'?'s/d':'—'):(c[col[0]]|number:'1.0-0')}}</td></ng-container>}
+@for(k of crossServices;track k.kind){
+<ng-container [matColumnDef]="k.kind"><th mat-header-cell *matHeaderCellDef class="number" [title]="k.label+' ('+k.unit+')'">{{k.label}}<small class="market-code">{{k.unit}}</small></th><td mat-cell *matCellDef="let c" class="number" [title]="statusText(c.status[k.kind])">{{c.values[k.kind]==null?(c.status[k.kind]&&c.status[k.kind]!=='reporto'?'s/d':'—'):(c.values[k.kind]|number:'1.0-0')}}</td></ng-container>}
+<ng-container matColumnDef="camas"><th mat-header-cell *matHeaderCellDef class="number">Camas</th><td mat-cell *matCellDef="let c" class="number">{{c.camas==null?'—':(c.camas|number:'1.0-1')}}</td></ng-container>
 <ng-container matColumnDef="cesarea"><th mat-header-cell *matHeaderCellDef class="number">% cesárea</th><td mat-cell *matCellDef="let c" class="number">{{rate(c)===null?'—':(rate(c)|number:'1.1-1')+'%'}}</td></ng-container>
 <ng-container matColumnDef="acreditaciones"><th mat-header-cell *matHeaderCellDef class="number">Acreditaciones</th><td mat-cell *matCellDef="let c" class="number">{{c.acreditaciones===null?'—':(+c.acreditaciones|number:'1.0-0')}}</td></ng-container>
-<tr mat-header-row *matHeaderRowDef="crossCols;sticky:true"></tr><tr mat-row *matRowDef="let row;columns:crossCols" [class.market-selected]="ipress===row.code"></tr><tr *matNoDataRow><td colspan="8">Sin IPRESS para el filtro.</td></tr></table></div>
+<tr mat-header-row *matHeaderRowDef="crossCols;sticky:true"></tr><tr mat-row *matRowDef="let row;columns:crossCols" [class.market-selected]="ipress===row.code"></tr><tr *matNoDataRow><td [attr.colspan]="crossCols.length">Sin IPRESS para el filtro.</td></tr></table></div>
 <p class="market-note">s/d: la IPRESS figura con marca NE_0001 o NE_0002 (sin dato). —: no figura en el archivo o no hay registro.</p>
 </mat-card-content></mat-card>
 </div>}

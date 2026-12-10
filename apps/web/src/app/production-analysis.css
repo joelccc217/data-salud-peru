@@ -12,3 +12,8 @@
 .prod-muted{color:var(--mat-sys-on-surface-variant)}
 .prod-board .market-link{hyphens:manual}
 @media(min-width:1050px){.prod-board{grid-template-columns:minmax(400px,1fr) minmax(0,1.6fr)}}
+.prod-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));gap:8px}
+.prod-stats>div{display:grid;gap:2px;padding:8px 12px;border:1px solid var(--mat-sys-outline-variant);border-radius:9px}
+.prod-stats strong{font-size:1.25rem;font-weight:500;font-variant-numeric:tabular-nums}
+.prod-stats small{font-size:.8125rem;color:var(--mat-sys-on-surface-variant)}
+.prod-board .market-detail>*,.prod-board .market-content>section{min-width:0}

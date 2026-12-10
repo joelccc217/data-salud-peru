@@ -19,18 +19,25 @@ import {UrlState} from './url-state';
 import {ErrorNotice} from './error-notice';
 import {LoadingSkeleton} from './loading-skeleton';
 
-type Kind='B2'|'C2'|'D2'|'E';
+type Kind='B1'|'B2'|'C1'|'C2'|'D1'|'D2'|'E'|'G';
 type Imp={kind:Kind;period:string;region_code:string;region:string;active:boolean};
 type Status='reporto'|'NE_0001'|'NE_0002';
 type Panorama={totals:{kind:Kind;sector:string;total:string;ipress:number}[];status:{kind:Kind;sector:string;status:Status;ipress:number}[];periods:{kind:Kind;periods:string[]}[]};
-type Cross={code:string;name:string;sector:string;categoria:string;distrito:string;status:Partial<Record<Kind,Status>>;consultas:number|null;emergencias:number|null;egresos:number|null;partos:number|null;cesareas:number|null;partos_tipados:number|null;acreditaciones:string|null};
-type Summary={total?:string;rank:{code:string;name:string;total:number;cesareas?:number;typed?:number}[];diagnoses?:{code:string;name:string|null;total:number}[];demography?:{sexo:number;grupo_edad:number;total:number}[];byType?:{tipo_parto:number;partos:number;vivos:number|null;muertos:number|null}[];coverage:{period:string;status:Status;ipress:number}[]};
+type Cross={code:string;name:string;sector:string;categoria:string;distrito:string;status:Partial<Record<Kind,Status>>;values:Partial<Record<Kind,number>>;cesareas:number|null;partos_tipados:number|null;camas:number|null;acreditaciones:string|null};
+type Hosp={ingresos:number|null;egresos:number|null;estancias:number|null;fallecidos:number|null;camas:number|null;ocupacion:number|null;permanencia:number|null;mortalidad:number|null};
+type Summary={total?:string|null;rank:{code:string;name:string;total:number;cesareas?:number;typed?:number}[];diagnoses?:{code:string;name:string|null;total:number}[];demography?:{sexo:number;grupo_edad:number;total:number;personas?:number|null}[];
+ metrics?:{medicas?:number|null;no_medicas?:number|null;atenciones?:number|null;personas:number|null};hospital?:Hosp;services?:({code:string;name:string;ipress?:number;total?:number;procedimientos?:number}&Partial<Hosp>)[];procedures?:{code:string;name:string|null;total:number;ipress:number}[];byType?:{tipo_parto:number;partos:number;vivos:number|null;muertos:number|null}[];coverage:{period:string;status:Status;ipress:number}[]};
 
-export const services:{kind:Kind;label:string;unit:string;field:'consultas'|'emergencias'|'egresos'|'partos'}[]=[
- {kind:'B2',label:'Consulta ambulatoria',unit:'atendidos',field:'consultas'},
- {kind:'C2',label:'Emergencia',unit:'atendidos',field:'emergencias'},
- {kind:'D2',label:'Hospitalización',unit:'egresos',field:'egresos'},
- {kind:'E',label:'Partos',unit:'partos',field:'partos'}];
+// Orden de las tarjetas. view: qué detalle se muestra (perfil sexo/edad, diagnósticos, servicios hospitalarios, procedimientos o partos).
+export const services:{kind:Kind;label:string;unit:string;view:'demo'|'dx'|'hosp'|'proc'|'births'}[]=[
+ {kind:'B1',label:'Consulta externa',unit:'atenciones',view:'demo'},
+ {kind:'B2',label:'Consulta · diagnósticos',unit:'atendidos',view:'dx'},
+ {kind:'C1',label:'Emergencia',unit:'atenciones',view:'demo'},
+ {kind:'C2',label:'Emergencia · diagnósticos',unit:'atendidos',view:'dx'},
+ {kind:'D1',label:'Hospitalización · servicios',unit:'egresos',view:'hosp'},
+ {kind:'D2',label:'Hospitalización · diagnósticos',unit:'egresos',view:'dx'},
+ {kind:'E',label:'Partos',unit:'partos',view:'births'},
+ {kind:'G',label:'Procedimientos',unit:'procedimientos',view:'proc'}];
 export const ageGroups=['<1','1–4','5–9','10–14','15–19','20–24','25–29','30–34','35–39','40–44','45–49','50–54','55–59','60–64','65+'];
 const statusLabel:Record<Status,string>={reporto:'Con dato',NE_0001:'NE_0001',NE_0002:'NE_0002'};
 
@@ -39,20 +46,29 @@ export class ProductionAnalysis implements OnInit,OnDestroy{
  private http=inject(HttpClient);private url=inject(UrlState);private alive=true;private seq=0;private detailSeq=0;
  services=services;ages=ageGroups;month=monthLabel;statusLabel=statusLabel;
  regions:{code:string;name:string}[]=[];periods:string[]=[];region='';from='';to='';sector='PRIVADO';sectors:string[]=[];
- kind:Kind='B2';detailKind:Kind='B2';ipress='';busy=false;detailBusy=false;error='';detailError='';ready=false;
+ kind:Kind='B1';detailKind:Kind='B1';loaded:Kind[]=[];ipress='';busy=false;detailBusy=false;error='';detailError='';ready=false;
  panorama:Panorama|null=null;cross:Cross[]=[];accreditationMonths=0;summary:Summary|null=null;applied='';
  kpis:{kind:Kind;label:string;unit:string;value:number;regional:number;share:number|null;reported:number;listed:number}[]=[];
  rankRows:(Cross&{value:number|null;share:number|null})[]=[];sectorRows:{sector:string;total:number;share:number}[]=[];
  dxRows:{code:string;name:string;total:number;share:number}[]=[];demoRows:{age:string;men:number|null;women:number|null}[]=[];
  birthRows:{code:string;name:string;total:number;cesareas:number;rate:number}[]=[];
+ hospRows:({code:string;name:string;ipress?:number}&Partial<Hosp>)[]=[];procRows:{code:string;name:string;total:number;ipress:number;share:number}[]=[];
+ upsRows:{code:string;name:string;total:number;procedimientos:number;share:number}[]=[];
+ hospChart:EChartsCoreOption={};procChart:EChartsCoreOption={};
  sectorChart:EChartsCoreOption={};dxChart:EChartsCoreOption={};demoChart:EChartsCoreOption={};birthChart:EChartsCoreOption={};
  rankCols=['name','value','share'];sectorCols=['sector','total','share'];dxCols=['code','name','total','share'];demoCols=['age','men','women'];birthCols=['name','total','cesareas','rate'];
- crossCols=['name','categoria','consultas','emergencias','egresos','partos','cesarea','acreditaciones'];
+ hospCols=['name','camas','egresos','ocupacion','permanencia','mortalidad'];procCols=['code','name','total','share','ipress'];upsCols=['name','total','share','procedimientos'];
+ crossCols:string[]=[];
+ get view(){return services.find(s=>s.kind===this.detailKind)!.view;}
+ get loadedServices(){return services.filter(s=>this.loaded.includes(s.kind));}
+ get crossServices(){return services.filter(s=>this.loaded.includes(s.kind));}
  get service(){return services.find(s=>s.kind===this.kind)!;}
  get selectedName(){return this.cross.find(c=>c.code===this.ipress)?.name??'';}
  get scopeLabel(){return (this.sector?this.sectorName(this.sector):'Todos los sectores')+' · '+(this.regions.find(r=>r.code===this.region)?.name??'');}
  get demoTotal(){return this.demoRows.reduce((a,r)=>a+(r.men??0)+(r.women??0),0);}
- get detailTotal():number|null{const s=this.summary;if(!s)return null;if(this.detailKind==='E'){const t=(s.byType??[]).reduce((a,x)=>a+x.partos,0);return (s.byType??[]).length?t:null;}return s.rank.length?Number(s.total):null;}
+ get detailTotal():number|null{const s=this.summary;if(!s)return null;if(this.detailKind==='E'){const t=(s.byType??[]).reduce((a,x)=>a+x.partos,0);return (s.byType??[]).length?t:null;}return s.rank.length&&s.total!=null?Number(s.total):null;}
+ /** Atenciones por persona atendida (B1/C1): solo si ambas cifras existen. */
+ get perPerson(){const m=this.summary?.metrics,t=Number(this.summary?.total);return m?.personas&&t?t/m.personas:null;}
  get cesareanRate(){const t=(this.summary?.byType??[]).filter(x=>x.tipo_parto>0),n=t.reduce((a,x)=>a+x.partos,0);return n?100*(t.find(x=>x.tipo_parto===2)?.partos??0)/n:null;}
  get unspecifiedBirths(){return (this.summary?.byType??[]).find(x=>x.tipo_parto===0)?.partos??0;}
  sectorName(s:string){return s==='PRIVADO'?'Privado':s.charAt(0)+s.slice(1).toLowerCase();}
@@ -73,7 +89,9 @@ export class ProductionAnalysis implements OnInit,OnDestroy{
    const from=q.get('desde')??'',to=q.get('hasta')??'';this.from=this.to=this.periods.at(-1)??'';
    if(this.periods.includes(from)&&this.periods.includes(to)){this.from=from<=to?from:to;this.to=from<=to?to:from;}
    const sector=q.get('sector');if(sector)this.sector=sector==='todos'?'':sector;
-   const kind=q.get('servicio');if(services.some(s=>s.kind===kind))this.kind=kind as Kind;
+   this.loaded=services.map(s=>s.kind).filter(k=>imports.some(i=>i.kind===k));
+   const kind=q.get('servicio');this.kind=this.loaded.includes(kind as Kind)?kind as Kind:this.loaded[0]??'B1';
+   this.crossCols=['name','categoria',...this.loaded,...(this.loaded.includes('D1')?['camas']:[]),...(this.loaded.includes('E')?['cesarea']:[]),'acreditaciones'];
    if(this.region)await this.load(q.get('ipress')??'');
   }catch(e:any){if(this.alive)this.error=e.error?.message??'No se pudo consultar la producción cargada.';}
   finally{if(!this.region)this.busy=false;}
@@ -104,15 +122,15 @@ export class ProductionAnalysis implements OnInit,OnDestroy{
 
  private buildOverview(){
   const pan=this.panorama!;const inSector=(s:string)=>!this.sector||s===this.sector;
-  this.kpis=services.map(s=>{
+  this.kpis=this.loadedServices.map(s=>{
    const t=pan.totals.filter(x=>x.kind===s.kind),regional=t.reduce((a,x)=>a+Number(x.total),0),value=t.filter(x=>inSector(x.sector)).reduce((a,x)=>a+Number(x.total),0);
    const st=pan.status.filter(x=>x.kind===s.kind&&inSector(x.sector));
    const loaded=pan.periods.some(x=>x.kind===s.kind);
    return {kind:s.kind,label:s.label,unit:s.unit,value:loaded?value:NaN,regional,share:loaded&&regional?100*value/regional:null,reported:st.filter(x=>x.status==='reporto').reduce((a,x)=>a+x.ipress,0),listed:st.reduce((a,x)=>a+x.ipress,0)};});
-  const kpi=this.kpis.find(k=>k.kind===this.kind)!,field=this.service.field;
-  this.rankRows=this.cross.map(c=>({...c,value:c[field],share:c[field]!==null&&kpi.regional?100*(c[field] as number)/kpi.regional:null}))
+  const kpi=this.kpis.find(k=>k.kind===this.kind)!,val=(c:Cross)=>{const v=c.values?.[this.kind];return v===undefined||v===null?null:Number(v);};
+  this.rankRows=this.cross.map(c=>({...c,value:val(c),share:val(c)!==null&&kpi?.regional?100*val(c)!/kpi.regional:null}))
    .sort((a,b)=>(b.value??-1)-(a.value??-1)||a.name.localeCompare(b.name,'es'));
-  const sectors=pan.totals.filter(x=>x.kind===this.kind).map(x=>({sector:x.sector,total:Number(x.total),share:kpi.regional?100*Number(x.total)/kpi.regional:0})).sort((a,b)=>b.total-a.total);
+  const sectors=pan.totals.filter(x=>x.kind===this.kind).map(x=>({sector:x.sector,total:Number(x.total),share:kpi?.regional?100*Number(x.total)/kpi.regional:0})).sort((a,b)=>b.total-a.total);
   this.sectorRows=sectors;
   const primary=token('--mat-sys-primary','#006c4c'),muted=token('--mat-sys-outline','#74777f'),text=token('--mat-sys-on-surface-variant','#44474e'),grid=token('--mat-sys-outline-variant','#c4c6d0');
   const fmt=new Intl.NumberFormat('es-PE');
@@ -133,6 +151,24 @@ export class ProductionAnalysis implements OnInit,OnDestroy{
  private buildDetail(){
   const s=this.summary!,primary=token('--mat-sys-primary','#006c4c'),second=token('--mat-sys-tertiary','#3d6373'),text=token('--mat-sys-on-surface-variant','#44474e'),grid=token('--mat-sys-outline-variant','#c4c6d0');
   const fmt=new Intl.NumberFormat('es-PE');
+  const total=Number(s.total)||0;
+  const hbar=(labels:string[],values:(number|null)[],unit:string,width=150,names?:string[])=>({animation:false,grid:{left:8,right:24,top:8,bottom:4,containLabel:true},
+   tooltip:{trigger:'axis',axisPointer:{type:'shadow'},formatter:(p:any)=>(names?names[p[0].dataIndex]:labels[p[0].dataIndex])+'<br>'+fmt.format(p[0].value)+' '+unit},
+   xAxis:{type:'value',splitNumber:3,axisLabel:{color:text,formatter:(v:number)=>fmt.format(v)},splitLine:{lineStyle:{color:grid}}},
+   yAxis:{type:'category',inverse:true,data:labels,axisLabel:{color:text,width,overflow:'truncate'},axisTick:{show:false}},
+   series:[{type:'bar',barMaxWidth:16,itemStyle:{color:primary},data:values}]}) as EChartsCoreOption;
+  if(this.view==='hosp'){
+   this.hospRows=s.services??[];const top=this.hospRows.slice(0,12);
+   this.hospChart=hbar(top.map(r=>r.name.replace(/^HOSPITALIZACI[OÓ]N (DE |QUIR[UÚ]RGICA )?/i,'')),top.map(r=>r.egresos??null),'egresos',180,top.map(r=>r.name));
+   return;
+  }
+  if(this.view==='proc'){
+   this.procRows=(s.procedures??[]).map(p=>({code:p.code,name:p.name??'Sin nombre en catálogo',total:p.total,ipress:p.ipress,share:total?100*p.total/total:0}));
+   this.upsRows=(s.services??[]).map(u=>({code:u.code,name:u.name,total:u.total??0,procedimientos:u.procedimientos??0,share:total?100*(u.total??0)/total:0}));
+   const top=this.procRows.slice(0,12);
+   this.procChart=hbar(top.map(p=>p.name),top.map(p=>p.total),'procedimientos',240,top.map(p=>p.code+' · '+p.name));
+   return;
+  }
   if(this.detailKind==='E'){
    this.birthRows=s.rank.map(r=>({code:r.code,name:r.name,total:r.total,cesareas:r.cesareas??0,rate:r.typed?100*(r.cesareas??0)/r.typed:0}));
    const top=this.birthRows.slice(0,12);
@@ -142,7 +178,6 @@ export class ProductionAnalysis implements OnInit,OnDestroy{
     series:[{type:'bar',barMaxWidth:16,itemStyle:{color:primary},data:top.map(r=>Math.round(r.rate*10)/10)}]};
    return;
   }
-  const total=Number(s.total)||0;
   this.dxRows=(s.diagnoses??[]).map(d=>({code:d.code,name:d.name??'Sin nombre en catálogo',total:d.total,share:total?100*d.total/total:0}));
   const top=this.dxRows.slice(0,12);
   this.dxChart={animation:false,grid:{left:8,right:24,top:8,bottom:4,containLabel:true},tooltip:{trigger:'axis',axisPointer:{type:'shadow'},formatter:(p:any)=>{const d=top[p[0].dataIndex];return d.code+' · '+d.name+'<br>'+fmt.format(d.total)+' '+this.service.unit;}},
@@ -161,8 +196,9 @@ export class ProductionAnalysis implements OnInit,OnDestroy{
  }
 
  exportCross(){
-  const head=['Código','IPRESS','Sector','Categoría','Distrito','Consultas','Emergencias','Egresos','Partos','Cesáreas','Acreditaciones','Estado B2','Estado C2','Estado D2','Estado E'];
-  const lines=[head,...this.cross.map(c=>[c.code,c.name,c.sector,c.categoria,c.distrito,c.consultas,c.emergencias,c.egresos,c.partos,c.cesareas,c.acreditaciones,c.status.B2,c.status.C2,c.status.D2,c.status.E])];
+  const ks=this.crossServices;
+  const head=['Código','IPRESS','Sector','Categoría','Distrito',...ks.map(k=>k.kind+' '+k.label+' ('+k.unit+')'),'Camas (prom. mensual)','Cesáreas','Acreditaciones',...ks.map(k=>'Estado '+k.kind)];
+  const lines=[head,...this.cross.map(c=>[c.code,c.name,c.sector,c.categoria,c.distrito,...ks.map(k=>c.values?.[k.kind]),c.camas,c.cesareas,c.acreditaciones,...ks.map(k=>c.status[k.kind])])];
   const quote=(v:unknown)=>'"'+String(v??'').replace(/^[=+\-@\t\r]/,"'$&").replace(/"/g,'""')+'"';
   const url=URL.createObjectURL(new Blob(['﻿',lines.map(r=>r.map(quote).join(';')).join('\r\n')],{type:'text/csv;charset=utf-8'}));
   const a=document.createElement('a');a.href=url;a.download=`produccion-${this.region}-${this.from}-${this.to}.csv`;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
