@@ -1,7 +1,7 @@
-<h1>Acreditaciones de salud</h1>
+@if(!uploadOnly){<h1>Acreditaciones de salud</h1>}
 <p>Fuente: exportaciones QlikView de SUSALUD. Las acreditaciones no equivalen necesariamente a atenciones realizadas; los acreditados no son sumables entre periodos.</p>
 <mat-tab-group>
- <mat-tab label="Explorador">
+ @if(!uploadOnly){<mat-tab label="Explorador">
   <section class="demo-stack">
    <mat-card appearance="outlined"><mat-card-content class="demo-stack">
     <div class="demo-fields">
@@ -38,7 +38,7 @@
     @if(snapshot;as s){<mat-card appearance="outlined"><mat-card-header><mat-card-title>Validación del corte</mat-card-title></mat-card-header><mat-card-content><ul>@for(w of s.warnings;track $index){<li>{{w}}</li>}</ul></mat-card-content></mat-card>}
    }
   </section>
- </mat-tab>
+ </mat-tab>}
  @if(admin){<mat-tab label="Importar Excel">
   <section class="demo-stack">
    <mat-card appearance="outlined"><mat-card-header><mat-card-title>Nueva descarga QlikView</mat-card-title></mat-card-header><mat-card-content class="demo-stack">
