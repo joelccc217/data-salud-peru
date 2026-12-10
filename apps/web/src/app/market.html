@@ -35,7 +35,7 @@
 <ng-container matColumnDef="label" sticky><th mat-header-cell *matHeaderCellDef>Grupo</th><td mat-cell *matCellDef="let r">{{r.label}}</td><td mat-footer-cell *matFooterCellDef>Total</td></ng-container>
 @for(c of columns;track c){<ng-container [matColumnDef]="c"><th mat-header-cell *matHeaderCellDef>{{c}}</th><td mat-cell *matCellDef="let r" class="number">{{r.values[c]===undefined?'—':(r.values[c]|number)}}</td><td mat-footer-cell *matFooterCellDef class="number">{{pivotTotals[c]|number}}</td></ng-container>}
 <ng-container matColumnDef="total"><th mat-header-cell *matHeaderCellDef>Total</th><td mat-cell *matCellDef="let r" class="number">{{r.total|number}}</td><td mat-footer-cell *matFooterCellDef class="number">{{d.total|number}}</td></ng-container>
-<tr mat-header-row *matHeaderRowDef="['label',...columns,'total'];sticky:true"></tr><tr mat-row *matRowDef="let row;columns:['label',...columns,'total']"></tr><tr mat-footer-row *matFooterRowDef="['label',...columns,'total']"></tr></table></div></section></mat-tab>
+<tr mat-header-row *matHeaderRowDef="pivotColumns;sticky:true"></tr><tr mat-row *matRowDef="let row;columns:pivotColumns"></tr><tr mat-footer-row *matFooterRowDef="pivotColumns"></tr></table></div></section></mat-tab>
 <mat-tab label="Registros originales"><app-accreditations [admin]="false"/></mat-tab>
 </mat-tab-group>
 }@else if(!busy&&!error){<p>No hay cortes activos. Carga los archivos en Centro de datos.</p>}
