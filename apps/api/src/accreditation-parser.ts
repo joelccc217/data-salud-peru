@@ -7,6 +7,14 @@ type Dims=Record<string,string>;
 export type Fact={dimensions:Dims; acreditaciones:number; acreditados:number|null};
 type Source={kind:Kind;filename:string;sha256:string;original:Buffer;facts:Fact[];total:number;declared:number|null;periods:string[]};
 export type Scope={region:string;province:string;district:string;year:number};
+export const NATIONAL='NACIONAL';
+export const PARSER_VERSION='2';
+const envInt=(name:string,fallback:number)=>{const n=Number(process.env[name]);return Number.isInteger(n)&&n>0?n:fallback;};
+export const MAX_FILE_BYTES=envInt('IMPORT_MAX_FILE_MB',15)*1048576;
+const MAX_ROWS=envInt('IMPORT_MAX_ROWS',250000);
+// Filtros de QlikView que no figuran en los archivos y el usuario declara. Cortes con filtros distintos nunca se consolidan.
+export const filterKeys=['iafas','ambito','institucion','transaccion','nivel','categoria','unidad_ejecutora','genero'] as const;
+export type Filters=Partial<Record<typeof filterKeys[number],string>>;
 const months=['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
 export const sha=(x:Buffer|string)=>createHash('sha256').update(x).digest('hex');
 const clean=(v:unknown)=>String(v??'').trim();
@@ -37,7 +45,7 @@ export async function parseSource(filename:string,original:Buffer):Promise<Sourc
  await workbook.xlsx.load(original as unknown as Parameters<typeof workbook.xlsx.load>[0]);
  if(workbook.worksheets.length!==1)fail('Se esperaba una hoja en '+filename);
  const sheet=workbook.worksheets[0];
- if(sheet.rowCount>30000||sheet.columnCount>120)fail('Archivo excede límites de esta versión');
+ if(sheet.rowCount>MAX_ROWS||sheet.columnCount>120)fail('Archivo excede límites de esta versión ('+MAX_ROWS+' filas)');
  const rows:string[][]=[];
  sheet.eachRow((row)=>{const a=Array.from({length:sheet.columnCount},(_,i)=>clean(row.getCell(i+1).text));if(a.some(Boolean))rows.push(a);});
  const h=rows[0]?.map(norm)??[], h2=rows[1]?.map(norm)??[];
@@ -88,15 +96,18 @@ export async function parseSource(filename:string,original:Buffer):Promise<Sourc
  return {kind,filename,sha256:sha(original),original,facts,total,declared,periods};
 }
 export async function parseBundle(input:unknown){
- const b=input as {scope?:Partial<Scope>;files?:{name?:string;content?:string}[]};
+ const b=input as {scope?:Partial<Scope>;filters?:Record<string,unknown>;dataAsOf?:unknown;files?:{name?:string;content?:string}[]};
  if(!b||!b.scope||!Array.isArray(b.files)||b.files.length!==9)fail('Selecciona los nueve reportes de una misma descarga y ubicación');
- const scope:Scope={region:norm(b.scope.region),province:norm(b.scope.province),district:norm(b.scope.district),year:Number(b.scope.year)};
- if(!scope.region||scope.region.length>100||scope.province.length>100||scope.district.length>100||!Number.isInteger(scope.year)||scope.year<2000||scope.year>2100||(scope.district&&!scope.province))fail('Ubicación o año inválido');
+ const region=norm(b.scope.region);
+ const scope:Scope={region:!region||region==='PERU'?NATIONAL:region,province:norm(b.scope.province),district:norm(b.scope.district),year:Number(b.scope.year)};
+ const national=scope.region===NATIONAL;
+ if((national&&scope.province)||scope.region.length>100||scope.province.length>100||scope.district.length>100||!Number.isInteger(scope.year)||scope.year<2000||scope.year>2100||(scope.district&&!scope.province))fail('Ubicación o año inválido');
  const sources:Source[]=[];
  for(const f of b.files){
-  if(typeof f.name!=='string'||f.name.length>240||!f.name.toLowerCase().endsWith('.xlsx')||typeof f.content!=='string'||f.content.length>2800000)fail('Archivo inválido o mayor de 2 MB');
+  const mb=MAX_FILE_BYTES/1048576;
+  if(typeof f.name!=='string'||f.name.length>240||!f.name.toLowerCase().endsWith('.xlsx')||typeof f.content!=='string'||f.content.length>Math.ceil(MAX_FILE_BYTES*4/3)+4)fail('Archivo inválido o mayor de '+mb+' MB');
   const bytes=Buffer.from(f.content,'base64');
-  if(bytes.length>2097152)fail('Archivo mayor de 2 MB');
+  if(bytes.length>MAX_FILE_BYTES)fail('Archivo mayor de '+mb+' MB');
   const s=await parseSource(f.name,bytes);
   if(sources.some(x=>x.kind===s.kind))fail('Se repite el tipo de reporte '+s.kind);
   sources.push(s);
@@ -105,8 +116,8 @@ export async function parseBundle(input:unknown){
  const daily=get('diaria'),monthly=get('mensual'),tx=get('transaccion'),reg=get('region');
  const p=monthly.periods;
  if(!p.length||p.some(x=>!x.startsWith(String(scope.year)))||JSON.stringify(p)!==JSON.stringify(tx.periods)||JSON.stringify(p)!==JSON.stringify(reg.periods))fail('Los periodos de los reportes mensuales no coinciden con el año seleccionado');
- for(const f of daily.facts){const d=f.dimensions;if(d.region!==scope.region||(scope.province&&d.provincia!==scope.province)||(scope.district&&d.distrito!==scope.district)||!p.includes(d.periodo.replace('-','')))fail('El archivo diario contradice la ubicación o periodo declarado');}
- for(const k of ['region','nivel','ejecutora'] as const)if(get(k).facts.some(f=>f.dimensions.region!==scope.region))fail('Región no coincide en reporte '+k);
+ for(const f of daily.facts){const d=f.dimensions;if((!national&&d.region!==scope.region)||(scope.province&&d.provincia!==scope.province)||(scope.district&&d.distrito!==scope.district)||!p.includes(d.periodo.replace('-','')))fail('El archivo diario contradice la ubicación o periodo declarado');}
+ if(!national)for(const k of ['region','nivel','ejecutora'] as const)if(get(k).facts.some(f=>f.dimensions.region!==scope.region))fail('Región no coincide en reporte '+k);
  const ambitos=new Map<string,Set<string>>();
  for(const f of tx.facts){const d=f.dimensions;const set=ambitos.get(d.codigo)??new Set<string>();set.add(d.ambito);ambitos.set(d.codigo,set);}
  for(const f of [...monthly.facts,...daily.facts]){const a=ambitos.get(f.dimensions.codigo);f.dimensions.ambito=a?.size===1?[...a][0]:'NO DETERMINADO';}
@@ -124,6 +135,33 @@ export async function parseBundle(input:unknown){
  for(const k of ['nivel','region','subcobertura','producto'] as const){const s=get(k);if(s.total!==monthly.total)warnings.push(k+' total '+s.total+' vs mensual '+monthly.total);if(s.declared!==null&&s.declared!==s.total)warnings.push(k+' total declarado '+s.declared+' vs detalle '+s.total);}
  warnings.push('Los filtros originales de QlikView no están incluidos en todos los archivos. Confirma que los nueve pertenecen al mismo ámbito y periodo. No sumar reportes entre sí ni acreditados entre periodos.');
  const summaries=sources.map(s=>({kind:s.kind,filename:s.filename,rows:s.facts.length,total:s.total,declared:s.declared}));
- const fingerprint=sha(JSON.stringify({scope,files:sources.map(s=>s.kind+':'+s.sha256).sort()}));
- return {scope,sources,summaries,warnings,fingerprint,periods:p};
+ const filters=parseFilters(b.filters);
+ const dataAsOf=parseAsOf(b.dataAsOf,scope.year);
+ const files=sources.map(s=>s.kind+':'+s.sha256).sort();
+ // Sin filtros se conserva la huella anterior para seguir detectando duplicados de cortes ya cargados.
+ const fingerprint=sha(JSON.stringify(Object.keys(filters).length?{scope,filters,files}:{scope,files}));
+ return {scope,filters,dataAsOf,sources,summaries,warnings,fingerprint,periods:p};
+}
+function parseFilters(input:unknown):Filters{
+ if(input===undefined||input===null)return {};
+ if(typeof input!=='object'||Array.isArray(input))fail('Filtros inválidos');
+ const out:Filters={};
+ for(const [k,v] of Object.entries(input as Record<string,unknown>)){
+  if(!filterKeys.some(x=>x===k))fail('Filtro no reconocido: '+k);
+  const value=norm(v);
+  if(value.length>150)fail('Filtro demasiado largo: '+k);
+  if(value)out[k as keyof Filters]=value;
+ }
+ return Object.fromEntries(Object.entries(out).sort(([a],[b])=>a<b?-1:1)) as Filters;
+}
+function parseAsOf(input:unknown,year:number):string{
+ const today=new Date(Date.now()-5*3600000).toISOString().slice(0,10);
+ if(input===undefined||input===null||input==='')return today;
+ const v=String(input);
+ if(!/^\d{4}-\d{2}-\d{2}$/.test(v))fail('Fecha de corte inválida');
+ const d=new Date(v+'T00:00:00Z');
+ if(!Number.isFinite(d.getTime())||d.toISOString().slice(0,10)!==v)fail('Fecha de corte inválida');
+ if(v>today)fail('La fecha de corte no puede ser futura');
+ if(Number(v.slice(0,4))<year)fail('La fecha de corte es anterior al año de los datos');
+ return v;
 }
