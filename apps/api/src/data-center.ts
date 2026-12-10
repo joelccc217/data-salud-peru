@@ -1,0 +1,78 @@
+import type {FastifyInstance,FastifyRequest,FastifyReply} from 'fastify';
+import type pg from 'pg';
+import {sha,kinds} from './accreditation-parser.js';
+export type Actor={id:string;email:string;role:string};
+export async function dataAuth(db:pg.Pool,req:FastifyRequest,reply:FastifyReply,admin=false):Promise<Actor|undefined>{
+ const token=req.cookies.dsp_session;
+ if(!token){reply.code(401).send({message:'Sesión requerida'});return;}
+ const {rows}=await db.query('SELECT u.id,u.email,u.role FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=$1 AND s.expires_at>now() AND u.active',[sha(token)]);
+ const u=rows[0];if(!u){reply.code(401).send({message:'Sesión requerida'});return;}
+ if(admin&&u.role!=='admin'){reply.code(403).send({message:'Solo administradores'});return;}return u;
+}
+export const validId=(s:string)=>/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(s);
+export async function dataEvent(db:pg.Pool|pg.PoolClient,u:Actor,action:string,result:string,id:string|null,details:unknown={}){
+ await db.query('INSERT INTO data_events(user_id,actor,action,result,import_id,details) VALUES($1,$2,$3,$4,$5,$6)',[u.id,u.email,action,result,id,JSON.stringify(details)]);
+}
+export async function storage(db:pg.Pool){
+ const {rows}=await db.query(`SELECT pg_database_size(current_database())::text AS database_bytes,
+ (SELECT coalesce(sum(octet_length(original)),0)::text FROM accreditation_files) AS original_bytes,
+ pg_total_relation_size('accreditation_facts')::text AS facts_bytes,
+ pg_total_relation_size('accreditation_files')::text AS files_relation_bytes,
+ (SELECT count(*)::int FROM accreditation_files) AS files,
+ (SELECT count(*)::int FROM accreditation_imports) AS imports,
+ (SELECT count(*)::int FROM accreditation_imports WHERE active) AS active_imports,
+ (SELECT count(*)::text FROM accreditation_facts) AS facts`);
+ return rows[0];
+}
+export async function sampleStorage(db:pg.Pool){
+ const s=await storage(db);
+ await db.query("INSERT INTO storage_samples(day,database_bytes,original_bytes,facts_bytes) VALUES((now() AT TIME ZONE 'America/Lima')::date,$1,$2,$3) ON CONFLICT(day) DO UPDATE SET database_bytes=excluded.database_bytes,original_bytes=excluded.original_bytes,facts_bytes=excluded.facts_bytes,sampled_at=now()",[s.database_bytes,s.original_bytes,s.facts_bytes]);
+ return s;
+}
+export function dataCenterRoutes(app:FastifyInstance,db:pg.Pool){
+ app.get('/api/data-center/overview',async(req,reply)=>{
+  if(!await dataAuth(db,req,reply,true))return;
+  const s=await sampleStorage(db);
+  const [tables,history]=await Promise.all([
+   db.query("SELECT relname AS name,pg_table_size(relid)::text AS table_bytes,pg_indexes_size(relid)::text AS index_bytes,pg_total_relation_size(relid)::text AS total_bytes FROM pg_stat_user_tables ORDER BY pg_total_relation_size(relid) DESC"),
+   db.query('SELECT day::text,database_bytes::text,original_bytes::text,facts_bytes::text FROM storage_samples ORDER BY day DESC LIMIT 90')]);
+  return {storage:s,tables:tables.rows,history:history.rows};
+ });
+ app.get('/api/data-center/imports',async(req,reply)=>{
+  if(!await dataAuth(db,req,reply,true))return;
+  const {rows}=await db.query(`SELECT i.id,i.region,i.province,i.district,i.year,i.created_at,i.active,i.summaries,i.warnings,i.fingerprint,u.email AS actor,
+  (SELECT count(*)::int FROM accreditation_files f WHERE f.import_id=i.id) AS files,
+  (SELECT coalesce(sum(octet_length(original)),0)::text FROM accreditation_files f WHERE f.import_id=i.id) AS bytes,
+  (SELECT count(*)::text FROM accreditation_facts f WHERE f.import_id=i.id) AS facts
+  FROM accreditation_imports i LEFT JOIN users u ON u.id=i.created_by ORDER BY i.created_at DESC LIMIT 500`);return rows;
+ });
+ app.get<{Params:{id:string}}>('/api/data-center/imports/:id/files',async(req,reply)=>{
+  if(!await dataAuth(db,req,reply,true))return;
+  if(!validId(req.params.id))return reply.code(400).send({message:'ID inválido'});
+  const {rows}=await db.query('SELECT kind,filename,sha256,octet_length(original) AS bytes FROM accreditation_files WHERE import_id=$1 ORDER BY kind',[req.params.id]);return rows;
+ });
+ app.get<{Params:{id:string;kind:string}}>('/api/data-center/imports/:id/files/:kind/download',async(req,reply)=>{
+  const u=await dataAuth(db,req,reply,true);if(!u)return;
+  const {id,kind}=req.params;if(!validId(id)||!kinds.some(k=>k===kind))return reply.code(400).send({message:'Archivo inválido'});
+  const {rows}=await db.query('SELECT filename,original FROM accreditation_files WHERE import_id=$1 AND kind=$2',[id,kind]);if(!rows[0])return reply.code(404).send({message:'Archivo no encontrado'});
+  await dataEvent(db,u,'descargar','exitoso',id,{kind,filename:rows[0].filename});
+  return reply.header('Content-Disposition',"attachment; filename*=UTF-8''"+encodeURIComponent(rows[0].filename)).type('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet').send(rows[0].original);
+ });
+ app.post<{Params:{id:string};Body:{active:boolean;reason:string}}>('/api/data-center/imports/:id/status',{schema:{body:{type:'object',required:['active','reason'],additionalProperties:false,properties:{active:{type:'boolean'},reason:{type:'string',minLength:3,maxLength:500}}}}},async(req,reply)=>{
+  const u=await dataAuth(db,req,reply,true);if(!u)return;
+  const id=req.params.id;if(!validId(id))return reply.code(400).send({message:'ID inválido'});
+  const c=await db.connect();try{
+   await c.query('BEGIN');
+   const q=await c.query('UPDATE accreditation_imports SET active=$2 WHERE id=$1 AND active<>$2 RETURNING id',[id,req.body.active]);
+   if(!q.rowCount){await c.query('ROLLBACK');return reply.code(409).send({message:'Corte inexistente o sin cambios'});}
+   await dataEvent(c,u,req.body.active?'restaurar':'desactivar','exitoso',id,{reason:req.body.reason});
+   await c.query('COMMIT');return {ok:true};
+  }catch(e){await c.query('ROLLBACK');throw e;}finally{c.release();}
+ });
+ app.get<{Querystring:{page?:string;size?:string;search?:string}}>('/api/data-center/audit',async(req,reply)=>{
+  if(!await dataAuth(db,req,reply,true))return;
+  const page=Math.min(10000,Math.max(0,Math.floor(Number(req.query.page)||0))),size=Math.min(100,Math.max(10,Math.floor(Number(req.query.size)||25))),search=(req.query.search??'').slice(0,200);
+  const where=" WHERE ($1='' OR strpos(lower(concat_ws(' ',actor,action,result,source,details::text)),lower($1))>0)";
+  const [count,data]=await Promise.all([db.query('SELECT count(*)::int AS count FROM data_events'+where,[search]),db.query('SELECT id,created_at,actor,source,action,result,import_id,details FROM data_events'+where+' ORDER BY created_at DESC,id DESC LIMIT $2 OFFSET $3',[search,size,page*size])]);return {count:count.rows[0].count,rows:data.rows};
+ });
+}

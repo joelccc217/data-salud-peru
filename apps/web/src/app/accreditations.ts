@@ -34,6 +34,7 @@ const reports:Record<string,{label:string;columns:string[]}>={
 @Component({selector:'app-accreditations',standalone:true,imports:[FormsModule,DecimalPipe,DatePipe,MatButtonModule,MatCardModule,MatFormFieldModule,MatInputModule,MatSelectModule,MatCheckboxModule,MatTableModule,MatPaginatorModule,MatSortModule,MatProgressBarModule,MatTabsModule,MatIconModule],templateUrl:'./accreditations.html'})
 export class Accreditations implements OnInit {
  @Input() admin=false;
+ @Input() uploadOnly=false;
  private http=inject(HttpClient);
  reports=reports; reportKeys=Object.keys(reports);
  labels:Record<string,string>={codigo:'Código IPRESS',ipress:'IPRESS',ambito:'Ámbito',periodo:'Mes',fecha:'Fecha',categoria:'Categoría',region:'Región',provincia:'Provincia',distrito:'Distrito',transaccion:'Transacción',nivel:'Nivel',autoridad:'Autoridad sanitaria',ejecutora:'Unidad ejecutora',codigo_iafas:'Código IAFAS',iafas:'IAFAS',producto:'Producto',subcobertura:'Subcobertura',acreditaciones:'Acreditaciones',acreditados:'Acreditados'};
