@@ -1,4 +1,6 @@
 import Fastify from 'fastify';
+import {dataCenterRoutes} from './data-center.js';
+import {marketRoutes} from './market.js';
 import {accreditationRoutes} from './accreditation-routes.js';
 import cookie from '@fastify/cookie';
 import rateLimit from '@fastify/rate-limit';
@@ -40,6 +42,8 @@ async function migrate() {
   await c.query(await readFile(new URL('../migrations/002_acreditaciones.sql',import.meta.url),'utf8'));
   await c.query('INSERT INTO schema_migrations(version) VALUES($1)',['002_acreditaciones']);
  }
+ const dc=await c.query('SELECT 1 FROM schema_migrations WHERE version=$1',['003_data_center']);
+ if(!dc.rowCount){await c.query(await readFile(new URL('../migrations/003_data_center.sql',import.meta.url),'utf8'));await c.query('INSERT INTO schema_migrations(version) VALUES($1)',['003_data_center']);}
  const email=process.env.ADMIN_EMAIL?.trim().toLowerCase(), password=process.env.ADMIN_PASSWORD;
   if(email && password){
    if(password.length<12 || password.length>256) throw new Error('ADMIN_PASSWORD must have 12–256 characters');
@@ -98,4 +102,6 @@ app.post('/api/auth/logout',async(req,reply)=>{
 if(!process.env.DATABASE_URL || !process.env.PUBLIC_ORIGIN)throw new Error('DATABASE_URL and PUBLIC_ORIGIN required');
 await migrate();
 accreditationRoutes(app,db);
+dataCenterRoutes(app,db);
+marketRoutes(app,db);
 await app.listen({host:'0.0.0.0',port:3000});
