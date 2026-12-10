@@ -15,10 +15,10 @@ export async function dataEvent(db:pg.Pool|pg.PoolClient,u:Actor,action:string,r
 }
 export async function storage(db:pg.Pool){
  const {rows}=await db.query(`SELECT pg_database_size(current_database())::text AS database_bytes,
- (SELECT coalesce(sum(octet_length(original)),0)::text FROM accreditation_files) AS original_bytes,
+ ((SELECT coalesce(sum(octet_length(original)),0) FROM accreditation_files)+(SELECT coalesce(sum(octet_length(original)),0) FROM commercial_monthly_imports))::text AS original_bytes,
  pg_total_relation_size('accreditation_facts')::text AS facts_bytes,
  pg_total_relation_size('accreditation_files')::text AS files_relation_bytes,
- (SELECT count(*)::int FROM accreditation_files) AS files,
+ ((SELECT count(*) FROM accreditation_files)+(SELECT count(*) FROM commercial_monthly_imports))::int AS files,
  (SELECT count(*)::int FROM accreditation_imports) AS imports,
  (SELECT count(*)::int FROM accreditation_imports WHERE active) AS active_imports,
  (SELECT count(*)::text FROM accreditation_facts) AS facts`);
