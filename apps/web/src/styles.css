@@ -75,3 +75,28 @@ table[mat-table] tr.market-selected:hover td { background: transparent; }
 .error-notice { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; color: var(--mat-sys-error); }
 .error-notice > mat-icon { flex: none; }
 .error-notice > span { flex: 1 1 200px; }
+
+/* Compact workspace navigation, using the central Material theme. */
+.shell-nav { width: 232px; }
+.shell-toolbar { height: 48px; min-height: 48px; }
+.nav-body { padding: 8px; }
+.nav-brand { min-height: 48px; margin-bottom: 4px; padding-bottom: 8px; }
+.nav-section-label { padding-block: 8px 2px; }
+.page-content { padding: 16px; }
+.workspace-heading { margin-bottom: 12px; }
+.workspace-heading h1 { font-size: 24px; }
+.dc-nav { border-inline-start: 1px solid var(--mat-sys-outline-variant); margin-inline-start: 18px; padding-inline-start: 6px; }
+.dc-nav-label { font-size: 11px; font-weight: 600; color: var(--mat-sys-on-surface-variant); padding: 8px 10px 2px; }
+.dc-nav a { margin-block: 0; }
+.data-center-workspace { display: grid; gap: 12px; min-width: 0; }
+.dc-heading { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
+.dc-heading h1 { font-size: 24px; margin: 2px 0 0; }
+.dc-heading small { color: var(--mat-sys-on-surface-variant); }
+.dc-panel { min-width: 0; }
+.dc-panel > .demo-stack, .dc-panel app-accreditations > .demo-stack { padding-top: 0; }
+.dc-panel app-accreditations > p { color: var(--mat-sys-on-surface-variant); font-size: 13px; margin: 0 0 10px; }
+.dc-panel .demo-fields { gap: 8px; grid-template-columns: repeat(auto-fit,minmax(min(100%,180px),1fr)); }
+.dc-panel .demo-fields > * { min-width: 0; }
+.dc-panel .demo-stack { gap: 8px; }
+.dc-panel .demo-grid { gap: 8px; }
+@media(max-width:599px) { .page-content { padding: 12px; } .dc-heading h1 { font-size: 22px; } }
