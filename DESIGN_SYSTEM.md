@@ -10,3 +10,7 @@ Botones, campos, selectores, fechas, checkbox, radio, toggle, tarjetas, tabs, ex
 
 ## Validación
 Compilar en CI. Tras desplegar: login, mostrar contraseña, menú móvil y escritorio, cierre de sesión, filtros y ordenamiento, diálogo, snackbar. Revisar teclado, zoom y resoluciones. No sustituir Material por estilos personalizados.
+
+## Fechas y lectura
+- Fechas visibles y campos de rango: DD-MM-AAAA; horas de auditoría en America/Lima. Meses sin día: nombre abreviado y año o MM-AAAA en campos. API/SQL conserva ISO AAAA-MM-DD. No usar la fecha de carga como periodo del dato. Validar límites inclusivos y fechas imposibles.
+- Toda vista temporal nueva tiene filtro de rango desde/hasta y rango aplicado visible. Si la fuente no tiene fecha, mostrar acumulado del corte y no simular filtros. Mantener tablas legibles (texto de datos objetivo 15 px o mayor), números alineados, etiquetas explícitas, foco de teclado, cabecera fija y scroll local. Evitar pestañas duplicadas y componentes sin utilidad decisional.
