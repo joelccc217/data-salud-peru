@@ -1,7 +1,7 @@
-/* Layout only. Material's official prebuilt theme owns component appearance. */
+/* Layout and semantic colors. All Material component tokens are centralized in density.scss. */
 * { box-sizing: border-box; }
 html, body { margin: 0; min-height: 100%; }
-body { font-family: Roboto, sans-serif; background: var(--mat-sys-surface); color: var(--mat-sys-on-surface); }
+body { font-family: Roboto, sans-serif; background: var(--mat-sys-background); color: var(--mat-sys-on-surface); }
 app-root { display: block; min-height: 100dvh; }
 h1,h2,h3 { overflow-wrap: anywhere; }
 .auth-page { min-height: 100dvh; display: grid; place-items: center; padding: 16px; }
@@ -33,3 +33,38 @@ h1,h2,h3 { overflow-wrap: anywhere; }
 
 /* Analytic tables keep horizontal overflow local; sticky headers have a vertical scroll context. */
 .table-scroll { max-height: 70vh; }
+
+/* Application shell — white navigation and toolbar, neutral work surface. */
+.shell { height: 100dvh; min-height: 0; }
+.shell-container { height: 100%; min-height: 0; background: var(--mat-sys-background); }
+.shell-nav { width: 248px; max-width: 85vw; background: var(--mat-sys-surface); border-inline-end: 1px solid var(--mat-sys-outline-variant); border-radius: 0; }
+.nav-body { min-height: 100%; display: flex; flex-direction: column; padding: 12px; }
+.nav-brand { display: flex; align-items: center; gap: 10px; min-height: 54px; padding: 0 6px 12px; border-bottom: 1px solid var(--mat-sys-outline-variant); margin-bottom: 12px; }
+.brand-mark { display: grid; place-items: center; width: 36px; height: 36px; flex: none; border-radius: 9px; color: var(--mat-sys-on-primary); background: var(--mat-sys-primary); }
+.nav-brand strong { display: block; font-size: 15px; font-weight: 700; }
+.nav-brand small, .nav-footer small { display: block; font-size: 12px; color: var(--mat-sys-on-surface-variant); }
+.nav-section-label { font-size: 11px; font-weight: 700; letter-spacing: .06em; color: var(--mat-sys-on-surface-variant); padding: 12px 12px 4px; }
+.nav-body mat-nav-list { padding-block: 0; }
+.nav-body a { margin-block: 2px; }
+.nav-footer { margin-top: auto; padding: 12px 6px 0; border-top: 1px solid var(--mat-sys-outline-variant); display: grid; gap: 4px; }
+.nav-footer button { justify-self: start; }
+.shell-workspace { min-width: 0; background: var(--mat-sys-background); }
+.shell-toolbar { min-height: 52px; height: 52px; background: var(--mat-sys-surface); border-bottom: 1px solid var(--mat-sys-outline-variant); padding-inline: 12px; }
+.toolbar-title { font-size: 14px; font-weight: 500; }
+.page-content { padding: 16px; }
+.workspace-heading { margin-bottom: 18px; }
+.workspace-heading h1 { font-size: 1.65rem; margin: 0 0 4px; }
+.workspace-heading p { margin: 0; color: var(--mat-sys-on-surface-variant); }
+.home-grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit,minmax(min(100%,270px),1fr)); align-items: stretch; }
+.home-grid mat-card { min-width: 0; }
+.home-grid mat-card-content { flex: 1; }
+.home-grid mat-card-header mat-icon { color: var(--mat-sys-primary); }
+.table-scroll, .market-scroll { scrollbar-gutter: stable; }
+table[mat-table] th { background: var(--mat-sys-surface-container-low); font-weight: 600; }
+table[mat-table] td { font-size: .9375rem; line-height: 1.4; }
+table[mat-table] td, table[mat-table] th { padding-inline: 12px; }
+table[mat-table] tr:hover td { background: color-mix(in srgb,var(--mat-sys-primary) 3%,transparent); }
+table[mat-table] tr.market-selected:hover td { background: transparent; }
+:where(a,button,[tabindex]):focus-visible { outline: 2px solid var(--mat-sys-primary); outline-offset: 2px; }
+@media(min-width: 960px) { .page-content { padding: 20px 24px; } .shell-toolbar { padding-inline: 20px; } }
+@media(prefers-reduced-motion: reduce) { .shell-toolbar { scroll-behavior: auto; } }
