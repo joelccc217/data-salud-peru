@@ -1,0 +1,53 @@
+# V0.9 — Producción asistencial SUSALUD (B2, C2, D2, E)
+
+## Qué son los archivos
+Exportaciones mensuales nacionales de SUSALUD, CSV UTF-8 separado por `;` (normalmente `.csv.gz`). Columnas comunes: año, mes, ubigeo, departamento, provincia, distrito, sector, categoría, código RENIPRESS (8 dígitos) y razón social.
+
+| Tabla | Contenido | Medida | Oct-2026 nacional | Oct-2026 Loreto |
+|---|---|---|---|---|
+| B2 | Consulta ambulatoria por sexo, grupo de edad (1–15) y CIE-10 (solo código) | Atendidos | 2,13 M filas · 5,79 M atendidos · 5.309 IPRESS | 26.739 filas · 80.709 atendidos |
+| C2 | Emergencia, mismas dimensiones + nombre CIE-10 | Atendidos | 525 mil filas · 1,13 M | 10.312 filas · 29.008 |
+| D2 | Hospitalización, mismas dimensiones que C2 | Egresos | 130 mil filas · 201 mil | 1.971 filas · 2.901 |
+| E | Partos por tipo (vaginal / cesárea) | Partos, nacidos vivos y muertos | 5.936 filas · 27.134 partos | 95 filas · 839 partos |
+
+Loreto: 67 IPRESS listadas, 9 privadas (Clínica Ana Stahl concentra el 65 % de la consulta privada).
+
+### Particularidades
+- `NE_0001` / `NE_0002` reemplazan las cifras cuando la IPRESS no tiene dato del mes. Los diccionarios no explican la diferencia: se guardan tal cual como estado de reporte (`production_ipress.status`) y nunca como cero.
+- En E hay filas con total de partos pero con `NE_000x` en tipo, vivos o muertos: el total se conserva, el tipo queda como 0 (no especificado) y vivos/muertos como vacío.
+- Filas repetidas con la misma IPRESS, sexo, edad y diagnóstico se suman.
+- Sexo y edad a veces vienen con cero inicial (`01`): se normalizan.
+- CIE-10 con extensiones locales sin punto (`Z3592`) se aceptan tal cual. B2 no trae nombre: se toma del catálogo `cie10`, que llenan C2 y D2.
+- C2 y D2 tienen la misma cabecera: el tipo se toma del nombre del archivo (`_C2_`, `_D2_`) o se indica explícitamente.
+
+## Modelo (migración 007)
+- Fuente `susalud_produccion` en `data_sources`.
+- `production_files`: original una sola vez por SHA-256 (sirve para cargar más regiones después sin volver a descargar).
+- `production_imports`: un corte = tabla + mes + departamento. Solo uno activo por combinación; un archivo nuevo reemplaza al activo (queda `replaced_by`), y restaurar uno anterior desactiva el vigente. Nunca se suman cortes.
+- `production_ipress`: IPRESS del corte con nombre, sector, categoría, ubigeo y estado de reporte.
+- `production_morbidity` (B2/C2/D2) y `production_births` (E): hechos tipados, sin jsonb.
+- Catálogos: `ipress` gana `sector` y `ubigeo`; agrega IPRESS nuevas y completa vacíos sin sobrescribir lo que vino de acreditaciones. `geo_areas` recibe el ubigeo INEI (completa los existentes si el nombre coincide sin tildes). `cie10` con nombres de SUSALUD.
+
+## Importar
+Región por defecto: `PRODUCTION_REGIONS` (variable de entorno, por defecto `16` = Loreto). Acepta códigos o nombres separados por coma, o `todas`.
+
+- **Pantalla**: Centro de datos → Producción SUSALUD. Elegir regiones, archivo, previsualizar y confirmar. Hasta 64 MB por archivo (el `.csv.gz` nacional de B2 pesa ~10 MB).
+- **Terminal** (dentro del contenedor de la API):
+  ```
+  node dist/production-cli.js --regions loreto /ruta/Consulta_B2_Morbilidad_Ambulatorio_2026_10.csv.gz
+  node dist/production-cli.js --regions todas --dry-run archivos/*.csv.gz
+  ```
+- **API**: `POST /api/produccion/preview` y `/api/produccion/import` con el archivo como cuerpo `application/octet-stream` y `?filename=&regions=&kind=` (`fingerprint` en import).
+
+## Consultas
+- `GET /api/produccion/resumen?kind=B2&from=2026-10&to=2026-10&region=16&sector=PRIVADO&ipress=` → total, ranking de IPRESS, 100 diagnósticos principales, sexo × grupo de edad, evolución mensual y cobertura de reporte. Para `E`: partos por tipo y % cesárea por IPRESS.
+- `GET /api/produccion/cruce?from=&to=&region=16&sector=PRIVADO` → por IPRESS: consultas, emergencias, egresos, partos, cesáreas, estado de reporte por tabla y acreditaciones del mismo rango (vista consolidada sin filtros).
+
+## Costos y límites medidos (PostgreSQL 16 local)
+- Loreto, 4 tablas de un mes: 2 s, ~40 mil registros, < 10 MB.
+- Nacional, 4 tablas de un mes: ~30 s, 2,6 M registros, ~450 MB de datos e índices por mes (≈5,4 GB por año). Leer el B2 nacional completo usa ~1,6 GB de RAM: para todo el país conviene la terminal o subir por bloques de regiones. Antes de cargar varios años nacionales hay que decidir particionado por mes o un almacén columnar.
+- Originales: ~18 MB por mes (las 4 tablas comprimidas).
+
+## Pendiente
+- Vistas de análisis en la web (morbilidad por IPRESS/diagnóstico, perfil por sexo y edad, % cesárea, cruce con acreditaciones). La API ya las expone.
+- Confirmar con SUSALUD la diferencia entre `NE_0001` y `NE_0002`.

@@ -1,0 +1,155 @@
+// Lector de las tablas de producción SUSALUD (B2, C2, D2, E): CSV separado por ';', UTF-8, opcionalmente .gz.
+// Filtra por departamento (2 primeros dígitos del ubigeo) antes de analizar cada fila: cargar solo Loreto
+// recorre el archivo nacional sin guardar el resto.
+import {createGunzip} from 'node:zlib';
+import {Readable} from 'node:stream';
+import {createInterface} from 'node:readline';
+import {createHash} from 'node:crypto';
+
+export const PRODUCTION_PARSER_VERSION='1';
+export const PRODUCTION_MAX_BYTES=64*1024*1024;
+export const productionKinds=['B2','C2','D2','E'] as const;
+export type ProductionKind=typeof productionKinds[number];
+export const kindLabels:Record<ProductionKind,string>={B2:'Consulta ambulatoria',C2:'Emergencia',D2:'Hospitalización (egresos)',E:'Partos'};
+
+// Departamentos según los 2 primeros dígitos del ubigeo INEI.
+export const departments:Record<string,string>={
+ '01':'AMAZONAS','02':'ANCASH','03':'APURIMAC','04':'AREQUIPA','05':'AYACUCHO','06':'CAJAMARCA','07':'CALLAO','08':'CUSCO',
+ '09':'HUANCAVELICA','10':'HUANUCO','11':'ICA','12':'JUNIN','13':'LA LIBERTAD','14':'LAMBAYEQUE','15':'LIMA','16':'LORETO',
+ '17':'MADRE DE DIOS','18':'MOQUEGUA','19':'PASCO','20':'PIURA','21':'PUNO','22':'SAN MARTIN','23':'TACNA','24':'TUMBES','25':'UCAYALI'};
+const strip=(s:string)=>s.normalize('NFD').replace(/[̀-ͯ]/g,'').trim().toUpperCase();
+
+// Acepta códigos ('16'), nombres ('Loreto') o 'todas'/'nacional'. Vacío = valor por defecto (PRODUCTION_REGIONS o Loreto).
+export function parseRegions(input:string|string[]|undefined,fallback=process.env.PRODUCTION_REGIONS??'16'):string[]{
+ const raw=(Array.isArray(input)?input.join(','):input??'').trim()||fallback;
+ const parts=raw.split(/[,;]+/).map(strip).filter(Boolean);
+ if(parts.some(p=>['TODAS','TODOS','NACIONAL','ALL','*'].includes(p)))return Object.keys(departments);
+ const byName=Object.fromEntries(Object.entries(departments).map(([c,n])=>[n,c]));
+ const codes=parts.map(p=>{const c=/^\d{1,2}$/.test(p)?p.padStart(2,'0'):byName[p];if(!c||!departments[c])throw new Error('Región desconocida: '+p);return c;});
+ return [...new Set(codes)].sort();
+}
+
+// Separa una línea CSV con ';' respetando comillas dobles ("" = comilla literal).
+export function splitLine(line:string):string[]{
+ if(!line.includes('"'))return line.split(';');
+ const out:string[]=[];let cur='',q=false;
+ for(let i=0;i<line.length;i++){
+  const ch=line[i];
+  if(q){if(ch==='"'){if(line[i+1]==='"'){cur+='"';i++;}else q=false;}else cur+=ch;}
+  else if(ch==='"')q=true;else if(ch===';'){out.push(cur);cur='';}else cur+=ch;
+ }
+ out.push(cur);return out;
+}
+
+const headers:Record<string,string[]>={
+ B2:['ANHO','MES','UBIGEO','DEPARTAMENTO','PROVINCIA','DISTRITO','SECTOR','CATEGORIA','CO_IPRESS','RAZON_SOC','SEXO','EDAD','DIAGNOSTICO','NU_TOTAL_ATENDIDOS'],
+ C2D2:['ANHO','MES','UBIGEO','DEPARTAMENTO','PROVINCIA','DISTRITO','SECTOR','CATEGORIA','CO_IPRESS','RAZON_SOC','SEXO','EDAD','ID_DIGNOSTICO','DIGNOSTICO','NU_TOTAL_ATENDIDOS'],
+ E:['ANHO','MES','UBIGEO','DEPARTAMENTO','PROVINCIA','DISTRITO','SECTOR','CATEGORIA','CO_IPRESS','RAZON_SOC','ID_PARTO','TIPO_PARTO','PARTOS_TOTAL','PARTOS_VIVOS','PARTOS_MUERTOS']};
+
+// C2 y D2 tienen la misma cabecera: el tipo sale del nombre del archivo o se indica explícitamente.
+export function detectKind(header:string[],filename:string,explicit?:string):ProductionKind{
+ const h=header.join(';');
+ const fromName=/(?:^|[_\-\s])(B2|C2|D2|E)(?:[_\-\s.]|$)/i.exec(filename)?.[1]?.toUpperCase() as ProductionKind|undefined;
+ const wanted=(explicit?.toUpperCase()||fromName) as ProductionKind|undefined;
+ const shape=h===headers.B2.join(';')?'B2':h===headers.C2D2.join(';')?'C2D2':h===headers.E.join(';')?'E':null;
+ if(!shape)throw new Error('Cabecera no reconocida. Se esperaba una tabla B2, C2, D2 o E de SUSALUD.');
+ if(shape==='C2D2'){if(wanted!=='C2'&&wanted!=='D2')throw new Error('C2 y D2 tienen la misma estructura: indica el tipo o conserva C2/D2 en el nombre del archivo.');return wanted;}
+ if(wanted&&wanted!==shape)throw new Error(`El archivo tiene estructura ${shape} pero se indicó ${wanted}.`);
+ return shape as ProductionKind;
+}
+
+export type IpressRow={ipress_code:string;name:string;sector:string;categoria:string;ubigeo:string;departamento:string;provincia:string;distrito:string;status:'reporto'|'NE_0001'|'NE_0002'};
+export type Births={partos:number;vivos:number|null;muertos:number|null};
+export type RegionData={code:string;name:string;rowsRead:number;total:number;ipress:Map<string,IpressRow>;
+ morbidity:Map<string,number>;births:Map<string,Births>;issues:Record<Issue,number>;mixed:Set<string>;warnings:string[]};
+type Issue='badRow'|'badValue'|'badSex'|'badAge'|'badDx'|'badType'|'partialBirths';
+const issueText:Record<Issue,string>={badRow:'filas con número de columnas distinto a la cabecera se omitieron.',badSex:'filas con sexo fuera de 1/2 se omitieron.',
+ badAge:'filas con grupo de edad fuera de 1–15 se omitieron.',badDx:'filas con código CIE-10 vacío o inválido se omitieron.',badType:'filas de partos sin tipo válido se guardaron como "tipo no especificado".',
+ badValue:'filas con cantidades no numéricas se omitieron.',partialBirths:'filas de partos con total pero sin nacidos vivos/muertos (NE_000x) se guardaron con esos campos vacíos.'};
+export type ProductionBundle={kind:ProductionKind;period:string;filename:string;sha256:string;bytes:number;original:Buffer;
+ regions:Map<string,RegionData>;requested:string[];rowsRead:number;rowsMatched:number;cie10:Map<string,string>;warnings:string[];fingerprint:string};
+
+const NE=/^NE_000[12]$/;
+const int=(s:string)=>/^\d{1,9}$/.test(s)?Number(s):NaN;
+
+export async function parseProduction(original:Buffer,filename:string,regions:string[],explicitKind?:string):Promise<ProductionBundle>{
+ if(!original.length)throw new Error('Archivo vacío');
+ if(original.length>PRODUCTION_MAX_BYTES)throw new Error('Máximo 64 MB (sube el .csv.gz original)');
+ const gz=original[0]===0x1f&&original[1]===0x8b;
+ const input=gz?Readable.from([original]).pipe(createGunzip()):Readable.from([original]);
+ const rl=createInterface({input,crlfDelay:Infinity});
+ const wanted=new Set(regions);
+ const out=new Map<string,RegionData>();
+ const cie10=new Map<string,string>();
+ let badIpress=0,badColumns=0;
+ let kind:ProductionKind|undefined,header:string[]|undefined,period='',rowsRead=0,rowsMatched=0,line=0;
+ for await(const raw of rl){
+  line++;
+  if(line===1){header=splitLine(raw.replace(/^﻿/,'')).map(s=>s.trim().toUpperCase());kind=detectKind(header,filename,explicitKind);continue;}
+  if(!raw)continue;
+  rowsRead++;
+  // UBIGEO es el tercer campo y nunca va entre comillas: se filtra sin analizar la fila completa.
+  const a=raw.indexOf(';'),b=raw.indexOf(';',a+1);
+  if(!wanted.has(raw.slice(b+1,b+3)))continue;
+  const f=splitLine(raw);
+  if(f.length!==header!.length){badColumns++;continue;}
+  const p=`${f[0]}-${f[1].padStart(2,'0')}`;
+  if(!/^20\d{2}-(0[1-9]|1[0-2])$/.test(p))throw new Error(`Periodo inválido en la línea ${line}: ${f[0]}/${f[1]}`);
+  if(!period)period=p;else if(period!==p)throw new Error(`El archivo mezcla periodos (${period} y ${p}). Cada carga debe ser de un solo mes.`);
+  const ubigeo=f[2].trim(),code=f[8].trim();
+  if(!/^\d{6}$/.test(ubigeo)||!/^\d{8}$/.test(code)){badIpress++;continue;}
+  rowsMatched++;
+  const dep=ubigeo.slice(0,2);
+  let r=out.get(dep);
+  if(!r){r={code:dep,name:departments[dep],rowsRead:0,total:0,ipress:new Map(),morbidity:new Map(),births:new Map(),issues:{badRow:0,badValue:0,badSex:0,badAge:0,badDx:0,badType:0,partialBirths:0},mixed:new Set(),warnings:[]};out.set(dep,r);}
+  r.rowsRead++;
+  // El estado de la fila lo define la cantidad principal (atendidos, egresos o partos totales).
+  const main=(kind==='E'?f[12]:f[f.length-1]).trim();
+  const ne=NE.test(main)?main:undefined;
+  const prev=r.ipress.get(code);
+  const status:IpressRow['status']=ne?(ne.trim() as 'NE_0001'|'NE_0002'):'reporto';
+  if(!prev)r.ipress.set(code,{ipress_code:code,name:f[9].trim(),sector:f[6].trim(),categoria:f[7].trim(),ubigeo,departamento:f[3].trim(),provincia:f[4].trim(),distrito:f[5].trim(),status});
+  else if(prev.status!==status){r.mixed.add(code);if(status==='reporto')prev.status='reporto';}
+  if(ne)continue;
+  if(kind==='E'){
+   let t=int(f[10].trim());const n=int(main),[v,m]=[f[13],f[14]].map(x=>NE.test(x.trim())?null:int(x.trim()));
+   if(Number.isNaN(n)||Number.isNaN(v)||Number.isNaN(m)){r.issues.badValue++;continue;}
+   if(t!==1&&t!==2){r.issues.badType++;t=0;}
+   if(v===null||m===null)r.issues.partialBirths++;
+   const k=code+'|'+t,acc=r.births.get(k)??{partos:0,vivos:0,muertos:0};
+   acc.partos+=n;acc.vivos=acc.vivos===null||v===null?null:acc.vivos+v;acc.muertos=acc.muertos===null||m===null?null:acc.muertos+m;r.births.set(k,acc);r.total+=n;
+  }else{
+   const sexo=int(f[10].trim()),edad=int(f[11].trim()),n=int(main);
+   const dx=f[12].trim().toUpperCase();
+   if(sexo!==1&&sexo!==2){r.issues.badSex++;continue;}
+   if(!(edad>=1&&edad<=15)){r.issues.badAge++;continue;}
+   if(!/^[A-Z][0-9A-Z.]{1,9}$/.test(dx)){r.issues.badDx++;continue;}
+   if(Number.isNaN(n)){r.issues.badValue++;continue;}
+   if(kind!=='B2'){const name=f[13].trim();if(name&&!cie10.has(dx))cie10.set(dx,name);}
+   const k=code+'|'+sexo+'|'+edad+'|'+dx;
+   r.morbidity.set(k,(r.morbidity.get(k)??0)+n);r.total+=n;
+  }
+ }
+ if(!kind)throw new Error('Archivo sin cabecera');
+ if(!rowsMatched)throw new Error('El archivo no tiene filas para la región seleccionada ('+regions.map(c=>departments[c]).join(', ')+').');
+ const warnings:string[]=[];
+ const fmt=(n:number)=>n.toLocaleString('es-PE');
+ if(badColumns)warnings.push(`${fmt(badColumns)} filas con número de columnas distinto a la cabecera se omitieron.`);
+ if(badIpress)warnings.push(`${fmt(badIpress)} filas sin ubigeo o código IPRESS válido se omitieron.`);
+ for(const r of out.values()){
+  for(const [k,n] of Object.entries(r.issues))if(n)r.warnings.push(`${fmt(n)} ${issueText[k as Issue]}`);
+  if(r.mixed.size)r.warnings.push(`${fmt(r.mixed.size)} IPRESS tienen a la vez cifras y marca NE_000x; se consideran como "reportó".`);
+ }
+ const missing=regions.filter(c=>!out.has(c));
+ if(missing.length&&missing.length<regions.length)warnings.push('Sin filas para: '+missing.map(c=>departments[c]).join(', ')+'.');
+ const sha256=createHash('sha256').update(original).digest('hex');
+ const fingerprint=createHash('sha256').update([sha256,kind,period,regions.join(','),PRODUCTION_PARSER_VERSION].join('|')).digest('hex');
+ return {kind,period,filename,sha256,bytes:original.length,original,regions:out,requested:regions,rowsRead,rowsMatched,cie10,warnings,fingerprint};
+}
+
+export function summarize(b:ProductionBundle){
+ return {kind:b.kind,label:kindLabels[b.kind],period:b.period,filename:b.filename,bytes:b.bytes,rowsRead:b.rowsRead,rowsMatched:b.rowsMatched,warnings:b.warnings,fingerprint:b.fingerprint,
+  regions:[...b.regions.values()].sort((x,y)=>x.code.localeCompare(y.code)).map(r=>{const s=[...r.ipress.values()];return {code:r.code,name:r.name,rows:r.rowsRead,facts:b.kind==='E'?r.births.size:r.morbidity.size,total:r.total,warnings:r.warnings,
+   ipress:s.length,reported:s.filter(i=>i.status==='reporto').length,ne0001:s.filter(i=>i.status==='NE_0001').length,ne0002:s.filter(i=>i.status==='NE_0002').length,
+   private:s.filter(i=>i.sector==='PRIVADO').length};})};
+}
