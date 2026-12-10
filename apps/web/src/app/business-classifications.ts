@@ -17,6 +17,7 @@ type Row={label:string;total:string;group:string;reviewed:boolean};
 type Cut={id:string;region:string;province:string;district:string;year:number;created_at:string};
 @Component({selector:'app-business-classifications',standalone:true,imports:[FormsModule,DecimalPipe,DatePipe,DragDropModule,MatButtonModule,MatCardModule,MatCheckboxModule,MatFormFieldModule,MatInputModule,MatSelectModule,MatProgressBarModule,MatIconModule],templateUrl:'./business-classifications.html',styleUrl:'./business-classifications.css'})
 export class BusinessClassifications implements OnInit{
+ rejectEntry=()=>false;
  private http=inject(HttpClient);groups:Group[]=[];rows:Row[]=[];cuts:Cut[]=[];cut='';revision=0;
  baseline='';changes=new Set<string>();marked=new Set<string>();search='';newName='';target='';source='Por clasificar';busy=false;error='';message='';preview=false;ready=false;
  get dirty(){return this.changes.size>0||JSON.stringify(this.groups)!==this.baseline;}
