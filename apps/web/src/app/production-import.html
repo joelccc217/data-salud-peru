@@ -1,0 +1,37 @@
+<section class="demo-stack">
+<h2>Producción SUSALUD</h2><p>Tablas mensuales B2 (consulta ambulatoria), C2 (emergencia), D2 (hospitalización) y E (partos). Sube el archivo nacional tal como se descarga (.csv.gz o .csv): solo se guardan las regiones elegidas y el original queda disponible para cargar otras después. Un nuevo archivo del mismo tipo, mes y región reemplaza al activo.</p>
+@if(error){<p role="alert" class="error-message">{{error}}</p>}@if(message){<p role="status">{{message}}</p>}@if(busy){<mat-progress-bar mode="indeterminate"/>}
+<mat-card appearance="outlined"><mat-card-content class="demo-stack">
+<div class="demo-fields">
+<mat-form-field appearance="outline"><mat-label>Regiones a importar</mat-label><mat-select multiple [(ngModel)]="regions" (selectionChange)="invalidate()" [disabled]="busy">@for(d of config?.departments??[];track d.code){<mat-option [value]="d.code">{{d.name}}</mat-option>}</mat-select></mat-form-field>
+<mat-form-field appearance="outline"><mat-label>Tipo de tabla</mat-label><mat-select [(ngModel)]="kind" (selectionChange)="invalidate()" [disabled]="busy"><mat-option value="">Detectar por cabecera y nombre</mat-option>@for(k of config?.kinds??[];track k.kind){<mat-option [value]="k.kind">{{k.kind}} · {{k.label}}</mat-option>}</mat-select></mat-form-field>
+</div>
+<small>Seleccionadas: {{allRegions?'Todo el país':regionNames(regions)}}</small>
+<div class="demo-actions"><button mat-button (click)="all()" [disabled]="busy">Todo el país</button><input #inputFile type="file" accept=".gz,.csv" hidden (change)="choose($event)" [disabled]="busy"><button mat-stroked-button (click)="inputFile.value='';inputFile.click()" [disabled]="busy">Seleccionar archivo</button><span>{{file?.name||'Sin archivo'}}</span><button mat-flat-button (click)="inspect()" [disabled]="busy||!file||!regions.length">Previsualizar</button></div>
+@if(preview;as p){
+<p><strong>{{p.kind}} · {{p.label}} · {{monthLabel(p.period)}}</strong>. {{p.rowsMatched|number}} de {{p.rowsRead|number}} filas del archivo corresponden a las regiones elegidas.</p>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Resumen por región"><table mat-table [dataSource]="p.regions">
+<ng-container matColumnDef="region"><th mat-header-cell *matHeaderCellDef>Región</th><td mat-cell *matCellDef="let r">{{r.name}}@if(p.replaces.includes(r.code)){ · reemplaza el corte activo}@if(p.alreadyLoaded.includes(r.code)){ · ya cargado}</td></ng-container>
+<ng-container matColumnDef="ipress"><th mat-header-cell *matHeaderCellDef>IPRESS (privadas)</th><td mat-cell *matCellDef="let r" class="number">{{r.ipress|number}} ({{r.private|number}})</td></ng-container>
+<ng-container matColumnDef="status"><th mat-header-cell *matHeaderCellDef>Reportó / NE_0001 / NE_0002</th><td mat-cell *matCellDef="let r" class="number">{{r.reported|number}} / {{r.ne0001|number}} / {{r.ne0002|number}}</td></ng-container>
+<ng-container matColumnDef="facts"><th mat-header-cell *matHeaderCellDef>Registros</th><td mat-cell *matCellDef="let r" class="number">{{r.facts|number}}</td></ng-container>
+<ng-container matColumnDef="total"><th mat-header-cell *matHeaderCellDef>{{p.kind==='E'?'Partos':p.kind==='D2'?'Egresos':'Atendidos'}}</th><td mat-cell *matCellDef="let r" class="number">{{r.total|number}}</td></ng-container>
+<tr mat-header-row *matHeaderRowDef="regionCols;sticky:true"></tr><tr mat-row *matRowDef="let row;columns:regionCols"></tr></table></div>
+<p>NE_0001 y NE_0002 son marcas de SUSALUD en lugar de cifras: se guardan como “sin dato”, no como cero.</p>
+@if(p.warnings.length){<h3>Validaciones</h3><ul>@for(w of p.warnings;track $index){<li>{{w}}</li>}</ul>}
+@for(r of p.regions;track r.code){@if(r.warnings.length){<p>{{r.name}}:</p><ul>@for(w of r.warnings;track $index){<li>{{w}}</li>}</ul>}}
+<div><button mat-flat-button (click)="save()" [disabled]="busy||p.alreadyLoaded.length===p.regions.length">Confirmar importación</button></div>}
+</mat-card-content></mat-card>
+<h3>Cortes de producción</h3><div class="table-scroll" tabindex="0" role="region" aria-label="Cortes de producción"><table mat-table [dataSource]="history">
+<ng-container matColumnDef="period"><th mat-header-cell *matHeaderCellDef>Mes</th><td mat-cell *matCellDef="let h">{{monthLabel(h.period)}}</td></ng-container>
+<ng-container matColumnDef="kind"><th mat-header-cell *matHeaderCellDef>Tabla</th><td mat-cell *matCellDef="let h">{{h.kind}}</td></ng-container>
+<ng-container matColumnDef="region"><th mat-header-cell *matHeaderCellDef>Región</th><td mat-cell *matCellDef="let h">{{h.region}}</td></ng-container>
+<ng-container matColumnDef="total"><th mat-header-cell *matHeaderCellDef>Total</th><td mat-cell *matCellDef="let h" class="number">{{+h.total|number}}</td></ng-container>
+<ng-container matColumnDef="ipress"><th mat-header-cell *matHeaderCellDef>IPRESS con dato / sin dato</th><td mat-cell *matCellDef="let h" class="number">{{h.ipress_reported|number}} / {{h.ipress_not_reported|number}}</td></ng-container>
+<ng-container matColumnDef="file"><th mat-header-cell *matHeaderCellDef>Archivo</th><td mat-cell *matCellDef="let h">{{h.filename}}</td></ng-container>
+<ng-container matColumnDef="date"><th mat-header-cell *matHeaderCellDef>Carga (Perú)</th><td mat-cell *matCellDef="let h">{{h.created_at|date:'dd-MM-yyyy HH:mm':'-0500'}} · {{h.actor||'Terminal'}}</td></ng-container>
+<ng-container matColumnDef="active"><th mat-header-cell *matHeaderCellDef>Estado</th><td mat-cell *matCellDef="let h">{{h.active?'Activo':'Inactivo'}}</td></ng-container>
+<ng-container matColumnDef="actions"><th mat-header-cell *matHeaderCellDef>Acciones</th><td mat-cell *matCellDef="let h">@if(h.active){<button mat-button (click)="deactivating=h.id;reason=''" [disabled]="busy">Desactivar</button>}@else{<button mat-button (click)="setActive(h,true)" [disabled]="busy">Restaurar</button>}</td></ng-container>
+<tr mat-header-row *matHeaderRowDef="cols;sticky:true"></tr><tr mat-row *matRowDef="let row;columns:cols"></tr><tr *matNoDataRow><td colspan="9">No hay cortes de producción.</td></tr></table></div>
+@if(deactivating){<mat-card appearance="outlined"><mat-card-content class="demo-stack"><p>Se conserva el archivo, pero el corte deja de usarse en el análisis.</p><mat-form-field appearance="outline"><mat-label>Motivo</mat-label><input matInput [(ngModel)]="reason" maxlength="500"></mat-form-field><div class="demo-actions"><button mat-flat-button (click)="setActive({id:deactivating},false)" [disabled]="busy||reason.trim().length<3">Confirmar desactivación</button><button mat-button (click)="deactivating=''">Cancelar</button></div></mat-card-content></mat-card>}
+</section>
