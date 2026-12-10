@@ -26,6 +26,7 @@ export class Market implements OnInit{
  rankCols=['name','code','total','share'];finCols=['name','total'];detailCols=['period','total','persons'];finDetailCols=['name','detail','total'];
  groups=[{v:'ipress',n:'IPRESS'},{v:'distrito',n:'Distrito'},{v:'provincia',n:'Provincia'},{v:'categoria',n:'Categoría'},{v:'ambito',n:'Ámbito'}];grains=[{v:'total',n:'Periodo completo'},{v:'mes',n:'Mes'},{v:'trimestre',n:'Trimestre'},{v:'semana',n:'Semana (lunes)'},{v:'dia',n:'Día'}];
  days=['','Lunes','Martes','Miércoles','Jueves','Viernes','Sábado','Domingo'];
+ get pivotColumns(){return ['label',...this.columns,'total'];}
  get cut(){return this.cuts.find(c=>c.id===this.selected);}
  get categories(){return [...new Set(this.data?.geography.map(x=>x.category).filter(Boolean)??[])].sort();}
  get districts(){return [...new Set(this.data?.geography.map(x=>x.district).filter(Boolean)??[])].sort();}
