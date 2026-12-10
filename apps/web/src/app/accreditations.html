@@ -6,11 +6,11 @@
    <mat-card appearance="outlined"><mat-card-content class="demo-stack">
     <div class="demo-fields">
      <mat-form-field appearance="outline"><mat-label>Corte de datos</mat-label><mat-select [(ngModel)]="selected" (selectionChange)="apply()">
-      @for(s of snapshots;track s.id){<mat-option [value]="s.id">{{s.region}} {{s.province}} {{s.district}} · {{s.year}} · {{s.created_at | date:'dd/MM/yyyy HH:mm'}}</mat-option>}
+      @for(s of snapshots;track s.id){<mat-option [value]="s.id">{{s.region}} {{s.province}} {{s.district}} · {{s.year}} · {{s.created_at | date:'dd-MM-yyyy HH:mm':'-0500'}}</mat-option>}
      </mat-select></mat-form-field>
      <mat-form-field appearance="outline"><mat-label>Reporte</mat-label><mat-select [(ngModel)]="kind" (selectionChange)="changeReport()">@for(k of reportKeys;track k){<mat-option [value]="k">{{reports[k].label}}</mat-option>}</mat-select></mat-form-field>
      <mat-form-field appearance="outline"><mat-label>Buscar en reporte</mat-label><input matInput [(ngModel)]="search" (keydown.enter)="apply()"></mat-form-field>
-     @if(canPeriod){<mat-form-field appearance="outline"><mat-label>Mes (AAAA-MM)</mat-label><input matInput [(ngModel)]="period" placeholder="2026-10" (keydown.enter)="apply()"></mat-form-field>}
+     @if(canPeriod){<mat-form-field appearance="outline"><mat-label>Mes (MM-AAAA)</mat-label><input matInput [(ngModel)]="period" placeholder="10-2026" (keydown.enter)="apply()"></mat-form-field>}
     </div>
     <div class="demo-actions">@if(canPrivate){<mat-checkbox [(ngModel)]="privateOnly" (change)="apply()">Solo IPRESS privadas</mat-checkbox>}<button mat-flat-button (click)="apply()" [disabled]="!selected">Aplicar filtros</button><button mat-button (click)="reload()">Actualizar cortes</button></div>
     @if(!canPrivate){<small>El reporte no identifica el ámbito público/privado por establecimiento.</small>}
@@ -27,7 +27,7 @@
      <div class="table-scroll" tabindex="0" role="region" aria-label="Reporte de acreditaciones">
       <table mat-table [dataSource]="rows" matSort [matSortActive]="sort" [matSortDirection]="direction==='asc'?'asc':'desc'" (matSortChange)="changeSort($event)">
        @for(col of columns;track col){
-        <ng-container [matColumnDef]="col"><th mat-header-cell *matHeaderCellDef [mat-sort-header]="col">{{labels[col]}}</th><td mat-cell *matCellDef="let row">@if(col==='acreditaciones'||col==='acreditados'){<span class="number">{{row[col]===null?'—':(row[col] | number:'1.0-0')}}</span>}@else{ {{row[col] || '—'}} }</td></ng-container>
+        <ng-container [matColumnDef]="col"><th mat-header-cell *matHeaderCellDef [mat-sort-header]="col">{{labels[col]}}</th><td mat-cell *matCellDef="let row">@if(col==='acreditaciones'||col==='acreditados'){<span class="number">{{row[col]===null?'—':(row[col] | number:'1.0-0')}}</span>}@else{ {{col==='fecha'?date(row[col]):col==='periodo'?month(row[col]):(row[col] || '—')}} }</td></ng-container>
        }
        <tr mat-header-row *matHeaderRowDef="columns"></tr><tr mat-row *matRowDef="let row; columns: columns"></tr>
        <tr *matNoDataRow><td [attr.colspan]="columns.length">{{loading?'Cargando…':'Sin resultados'}}</td></tr>
