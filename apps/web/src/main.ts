@@ -26,29 +26,34 @@ import {Market} from './app/market';
 import {ProductionAnalysis} from './app/production-analysis';
 import {DataCenter} from './app/data-center';
 import {UrlState} from './app/url-state';
+import {GlobalFilters} from './app/filters';
+import {IpressProfile} from './app/ipress-profile';
 import {SessionEvents, sessionInterceptor} from './app/session';
-type Page='home'|'components'|'accreditations'|'production'|'data-center'|'field'|'morbidity';
-const routes:Record<Page,{path:string;title:string}>={home:{path:'/',title:'Inicio'},field:{path:'/campo',title:'Inteligencia de campo'},morbidity:{path:'/morbilidad',title:'Explorador de morbilidad'},accreditations:{path:'/mercado',title:'Mercado sanitario'},production:{path:'/produccion',title:'Producción asistencial'},'data-center':{path:'/centro-datos',title:'Centro de datos'},components:{path:'/componentes',title:'Componentes'}};
+type Page='home'|'components'|'accreditations'|'production'|'data-center'|'field'|'morbidity'|'ipress';
+const routes:Record<Page,{path:string;title:string}>={home:{path:'/',title:'Inicio'},field:{path:'/campo',title:'Inteligencia de campo'},morbidity:{path:'/morbilidad',title:'Explorador de morbilidad'},accreditations:{path:'/mercado',title:'Mercado sanitario'},ipress:{path:'/ipress',title:'Ficha IPRESS'},production:{path:'/produccion',title:'Producción asistencial'},'data-center':{path:'/centro-datos',title:'Centro de datos'},components:{path:'/componentes',title:'Componentes'}};
+const filtered:Page[]=['accreditations','production','morbidity','ipress'];
 const pageFor=(path:string)=>(Object.keys(routes) as Page[]).find(p=>routes[p].path===path.replace(/\/+$/,'')||(p==='home'&&path==='/'));
 type User={id:string,email:string,role:string};
-@Component({selector:'app-root',standalone:true,imports:[FormsModule,MatButtonModule,MatCardModule,MatFormFieldModule,MatInputModule,MatToolbarModule,MatSidenavModule,MatListModule,MatIconModule,MatProgressSpinnerModule,MatMenuModule,Showcase,Market,ProductionAnalysis,DataCenter,FieldIntelligence,MorbidityExplorer],templateUrl:'./app/app.html'})
+@Component({selector:'app-root',standalone:true,imports:[FormsModule,MatButtonModule,MatCardModule,MatFormFieldModule,MatInputModule,MatToolbarModule,MatSidenavModule,MatListModule,MatIconModule,MatProgressSpinnerModule,MatMenuModule,Showcase,Market,ProductionAnalysis,DataCenter,FieldIntelligence,MorbidityExplorer,IpressProfile],templateUrl:'./app/app.html'})
 class App implements OnInit {
  user=signal<User|null>(null); loading=signal(true); busy=signal(false); error=signal(''); email=''; password='';
  showPassword=signal(false); togglePassword=(value:boolean)=>!value; page=signal<Page>('home'); mobileOpen=signal(false); desktopOpen=signal(true);
  mobile=toSignal(inject(BreakpointObserver).observe('(max-width: 959px)').pipe(map(x=>x.matches)),{initialValue:true});
- private url=inject(UrlState);private title=inject(Title);
+ private url=inject(UrlState);private title=inject(Title);private filters=inject(GlobalFilters);
  constructor(private http:HttpClient){
   this.syncPage();
-  const sub=this.url.popped.subscribe(()=>this.syncPage());inject(DestroyRef).onDestroy(()=>sub.unsubscribe());
+  const sub=this.url.popped.subscribe(()=>this.syncPage()),opened=this.url.opened.subscribe(()=>{this.syncPage();this.mobileOpen.set(false);});inject(DestroyRef).onDestroy(()=>{sub.unsubscribe();opened.unsubscribe();});
   const session=inject(SessionEvents);
   effect(()=>{if(session.expired()&&this.user()){this.user.set(null);this.password='';this.error.set('Tu sesión expiró. Inicia sesión para continuar donde estabas.');}if(session.expired())session.expired.set(false);});
  }
  /** La pantalla sale de la URL: permite recargar, usar Atrás/Adelante y compartir enlaces. */
  private syncPage(){const path=this.url.path();let page=pageFor(path)??'home';if(page==='data-center'&&this.user()&&this.user()!.role!=='admin')page='home';if(path!==routes[page].path)this.url.replacePath(routes[page].path);this.page.set(page);this.title.setTitle(routes[page].title+' · Data Salud Perú');}
- href=(page:Page)=>routes[page].path;
+ /** Las vistas de análisis reciben los filtros globales (región, rango, sector, IAFAS) en el enlace. */
+ private query(page:Page){return filtered.includes(page)?this.filters.query():'';}
+ href(page:Page){const q=this.query(page);return routes[page].path+(q?'?'+q:'');}
  /** Clic normal navega dentro de la app; Ctrl/Cmd/Shift o botón central abren en otra pestaña. */
  follow(e:MouseEvent,page:Page){if(e.ctrlKey||e.metaKey||e.shiftKey||e.altKey||e.button!==0)return;e.preventDefault();this.navigate(page);}
- navigate(page:Page){this.url.go(routes[page].path);this.page.set(page);this.title.setTitle(routes[page].title+' · Data Salud Perú');this.mobileOpen.set(false);}
+ navigate(page:Page){this.url.go(routes[page].path,this.query(page));this.page.set(page);this.title.setTitle(routes[page].title+' · Data Salud Perú');this.mobileOpen.set(false);}
  toggleNav(){if(this.mobile())this.mobileOpen.update(x=>!x);else this.desktopOpen.update(x=>!x);}
  async ngOnInit(){try{this.user.set(await firstValueFrom(this.http.get<User>('/api/auth/me')));this.syncPage();}catch{}finally{this.loading.set(false);}}
  async login(){if(this.busy())return;this.busy.set(true);this.error.set('');

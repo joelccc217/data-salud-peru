@@ -19,6 +19,7 @@ import type {EChartsCoreOption} from 'echarts/core';
 import {displayDate,parseDate,monthLabel} from './date-format';
 import {echarts,token} from './charts';
 import {UrlState} from './url-state';
+import {GlobalFilters,regionCode,isMonth} from './filters';
 import {ErrorNotice} from './error-notice';
 import {LoadingSkeleton} from './loading-skeleton';
 type Cut={id:string;region:string;province:string;district:string;year:number;created_at:string};
@@ -31,7 +32,7 @@ const sum=(rows:Fact[])=>rows.reduce((a,b)=>a+Number(b.total),0);
 @Component({selector:'app-market',standalone:true,imports:[FormsModule,DecimalPipe,MatButtonModule,MatCardModule,MatFormFieldModule,MatInputModule,MatSelectModule,MatCheckboxModule,MatTableModule,MatProgressBarModule,MatDialogModule,MatIconModule,MatButtonToggleModule,NgxEchartsDirective,ErrorNotice,LoadingSkeleton],providers:[provideEchartsCore({echarts})],templateUrl:'./market.html',styleUrl:'./market.css'})
 export class Market implements OnInit,OnDestroy{
  @Input() admin=false;
- private http=inject(HttpClient);private dialog=inject(MatDialog);private url=inject(UrlState);private alive=true;private restoring=false;private loadedCut='';private seq=0;private monthlySeq=0;private timeSeq=0;private dialogRef?:MatDialogRef<unknown>;
+ private http=inject(HttpClient);private dialog=inject(MatDialog);private url=inject(UrlState);private filters=inject(GlobalFilters);private alive=true;private restoring=false;private loadedCut='';private seq=0;private monthlySeq=0;private timeSeq=0;private dialogRef?:MatDialogRef<unknown>;
  cuts:Cut[]=[];selected='';annual:Fact[]=[];monthly:Monthly|null=null;mode:'annual'|'monthly'='annual';from='';to='';appliedFrom='';appliedTo='';months:string[]=[];selectedMonth='';monthlyError='';monthlyFailed=false;monthlyBusy=false;
  selectedUnit='';selectedFunder='';selectedLabel='';chosenFunders:string[]=[];funders:string[]=[];showExcluded=false;busy=false;error='';ready=false;
  unitRows:Rank[]=[];funderRows:Rank[]=[];labelRows:Rank[]=[];focusRows:Fact[]=[];matrixRows:{name:string;total:number;values:Record<string,number>}[]=[];matrixUnits:string[]=[];matrixVisible:string[]=[];monthlyRows:{month:string;total:number|null;available:boolean}[]=[];
@@ -59,15 +60,28 @@ export class Market implements OnInit,OnDestroy{
   yAxis:{type:'value',axisLabel:{color:text,formatter:(v:number)=>fmt.format(v)},splitLine:{lineStyle:{color:muted}}},
   series:[{type:'bar',barMaxWidth:36,cursor:'pointer',data:this.monthlyRows.map(m=>({value:m.total,itemStyle:{color:this.mode==='monthly'&&this.selectedMonth===m.month?selected:primary}}))}]};}
  percent(a:number,b:number){return b>0?100*a/b:0;}
+ /** Sin corte en la URL: el de la región y año globales (primero el de alcance regional), si existe. */
+ private preferredCut(){const g=this.filters.state(),year=Number((g.to||g.from).slice(0,4));
+  const fit=this.cuts.filter(c=>(!g.region||regionCode(c.region)===g.region)&&(!year||c.year===year));
+  return fit.find(c=>!c.province)??fit[0]??(g.region?this.cuts.find(c=>regionCode(c.region)===g.region):undefined);}
+ /** desde/hasta en la URL van como AAAA-MM (filtro global); se aceptan también enlaces antiguos DD-MM-AAAA. */
+ private dayFrom(v:string|null|undefined){return isMonth(v)?'01-'+v.slice(5)+'-'+v.slice(0,4):v;}
+ private dayTo(v:string|null|undefined){if(!isMonth(v))return v;const d=new Date(Date.UTC(Number(v.slice(0,4)),Number(v.slice(5)),0)).getUTCDate();return d+'-'+v.slice(5)+'-'+v.slice(0,4);}
+ ficha(code:string){return this.filters.ipressHref(code);}
+ follow(e:MouseEvent,href:string){this.url.follow(e,href);}
+ changePrivate(){this.filters.set({sector:this.privateOnly?'PRIVADO':''});void this.loadTimeline();}
  async ngOnInit(){await this.loadCuts();}
  /** Abre el corte y filtros de la URL (enlace compartido o recarga); si el corte ya no existe, usa el más reciente. */
  async loadCuts(){this.busy=true;this.error='';
- try{this.cuts=await firstValueFrom(this.http.get<Cut[]>('/api/acreditaciones/imports'));if(!this.alive)return;const q=this.url.params(),want=q.get('corte');this.selected=this.cuts.some(c=>c.id===want)?want!:this.cuts[0]?.id??'';await this.changeCut(want&&want!==this.selected?undefined:q);}
+ try{this.cuts=await firstValueFrom(this.http.get<Cut[]>('/api/acreditaciones/imports'));if(!this.alive)return;const q=this.url.params(),want=q.get('corte');this.selected=this.cuts.some(c=>c.id===want)?want!:this.preferredCut()?.id??this.cuts[0]?.id??'';await this.changeCut(want&&want!==this.selected?undefined:q);}
  catch{if(this.alive)this.error='No se pudieron consultar los cortes.';}finally{if(!this.selected)this.busy=false;}}
  /** Actualizar y Reintentar conservan la selección actual. */
  refresh(){return this.cuts.length?this.changeCut(this.url.params()):this.loadCuts();}
  private syncUrl(){const cut=this.cut;if(!this.alive||this.restoring||!this.ready||!cut)return;
- this.url.patch({corte:this.selected,modo:this.mode==='monthly'?'mensual':null,mes:this.mode==='monthly'?this.selectedMonth:null,desde:this.appliedFrom!=='01-01-'+cut.year?this.appliedFrom:null,hasta:this.appliedTo!=='31-12-'+cut.year?this.appliedTo:null,unidad:this.selectedUnit,iafas:this.selectedFunder,sub:this.selectedLabel,fin:this.chosenFunders,excl:this.showExcluded});}
+ const month=(v:string)=>parseDate(v)?.slice(0,7)??null,desde=this.appliedFrom&&this.appliedFrom!=='01-01-'+cut.year?month(this.appliedFrom):null,hasta=this.appliedTo&&this.appliedTo!=='31-12-'+cut.year?month(this.appliedTo):null;
+ // El rango solo pasa a global si el usuario lo acotó: el año completo por defecto no debe ensanchar otras vistas.
+ this.filters.set({region:regionCode(cut.region)||this.filters.state().region,iafas:this.chosenFunders,...(desde&&hasta?{from:desde,to:hasta}:{})});
+ this.url.patch({corte:this.selected,modo:this.mode==='monthly'?'mensual':null,mes:this.mode==='monthly'?this.selectedMonth:null,desde,hasta,unidad:this.selectedUnit,iafas:this.selectedFunder,sub:this.selectedLabel,fin:this.chosenFunders,excl:this.showExcluded});}
  /** Descarta valores de la URL que no existen en el corte (enlace antiguo o editado a mano). */
  private validateSelection(){let again=false;
  if(this.selectedUnit&&!this.unitRows.some(r=>r.name===this.selectedUnit)){this.selectedUnit='';this.selectedFunder='';this.selectedLabel='';again=true;}
@@ -80,8 +94,8 @@ export class Market implements OnInit,OnDestroy{
  try{const d=await firstValueFrom(this.http.get<{rows:Fact[]}>('/api/business-market/'+this.selected+'/units'));if(seq!==this.seq)return;
  const inYear=(v:string|null|undefined,fallback:string)=>v&&parseDate(v)?.startsWith(cut.year+'-')?v:fallback;
  this.annual=d.rows;this.loadedCut=this.selected;this.monthly=null;this.months=[];this.appliedFrom=this.appliedTo='';this.mode='annual';this.selectedMonth='';this.timeline=null;
- this.from=inYear(q?.get('desde'),'01-01-'+cut.year);this.to=inYear(q?.get('hasta'),'31-12-'+cut.year);this.ipFrom='01-01-'+cut.year;this.ipTo='31-12-'+cut.year;
- this.chosenFunders=q?.getAll('fin')??[];this.showExcluded=q?.get('excl')==='1';this.selectedUnit=q?.get('unidad')??'';this.selectedFunder=q?.get('iafas')??'';this.selectedLabel=q?.get('sub')??'';
+ const g=this.filters.state();this.from=inYear(this.dayFrom(q?.get('desde')??g.from),'01-01-'+cut.year);this.to=inYear(this.dayTo(q?.get('hasta')??g.to),'31-12-'+cut.year);if(g.sector!==null)this.privateOnly=g.sector==='PRIVADO';this.ipFrom=this.from;this.ipTo=this.to;
+ this.chosenFunders=q?.has('fin')?q.getAll('fin'):g.iafas;this.showExcluded=q?.get('excl')==='1';this.selectedUnit=q?.get('unidad')??'';this.selectedFunder=q?.get('iafas')??'';this.selectedLabel=q?.get('sub')??'';
  const month=q?.get('modo')==='mensual'?q.get('mes')??'':null;this.restoring=month!==null;
  this.ready=true;this.busy=false;this.rebuild();this.validateSelection();await this.loadMonthly();
  if(seq===this.seq&&month!==null&&this.availableMonths){this.mode='monthly';this.selectedMonth=this.monthly!.months.some(m=>m.month===month)?month:'';this.rebuild();}}

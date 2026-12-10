@@ -8,6 +8,22 @@ type UploadQuery={filename?:string;kind?:string;regions?:string;fingerprint?:str
 const month=/^20\d{2}-(0[1-9]|1[0-2])$/;
 const SOURCE='susalud_produccion';
 
+// Hechos de cada tabla y la cifra que la representa por IPRESS (la misma que usa el total del corte).
+// Las cifras NE_000x son NULL: sum() las ignora y una IPRESS sin ninguna cifra queda fuera, nunca en cero.
+export const facts:Record<ProductionKind,{table:string;value:string}>={
+ B1:{table:'production_outpatient',value:'CASE WHEN atenciones_medicas IS NULL AND atenciones_no_medicas IS NULL THEN NULL ELSE coalesce(atenciones_medicas,0)+coalesce(atenciones_no_medicas,0) END'},
+ B2:{table:'production_morbidity',value:'atendidos'},C2:{table:'production_morbidity',value:'atendidos'},D2:{table:'production_morbidity',value:'atendidos'},
+ C1:{table:'production_emergency',value:'atenciones'},D1:{table:'production_hospital_services',value:'egresos'},
+ E:{table:'production_births',value:'partos'},G:{table:'production_procedures',value:'total'}};
+export const factTables=[...new Map(Object.values(facts).map(f=>[f.table,f])).values()];
+// Total por import e IPRESS de todas las tablas, para los cortes de la subconsulta "imp".
+export const allTotals=factTables.map(f=>`SELECT t.import_id,t.ipress_code,sum(${f.value}) AS total FROM ${f.table} t WHERE t.import_id IN (SELECT id FROM imp) GROUP BY 1,2 HAVING sum(${f.value}) IS NOT NULL`).join(' UNION ALL ');
+// Indicadores hospitalarios (D1). Cada cociente usa solo filas con numerador y denominador informados.
+export const d1=`sum(h.ingresos)::int AS ingresos,sum(h.egresos)::int AS egresos,sum(h.estancias)::int AS estancias,sum(h.fallecidos)::int AS fallecidos,
+ round(sum(h.camas)::numeric/nullif(count(DISTINCT i.period) FILTER(WHERE h.camas IS NOT NULL),0),1)::float AS camas,
+ round(100*sum(h.pacientes_cama) FILTER(WHERE h.pacientes_cama IS NOT NULL AND h.dias_cama_disponible>0)::numeric/nullif(sum(h.dias_cama_disponible) FILTER(WHERE h.pacientes_cama IS NOT NULL AND h.dias_cama_disponible>0),0),1)::float AS ocupacion,
+ round(sum(h.estancias) FILTER(WHERE h.estancias IS NOT NULL AND h.egresos>0)::numeric/nullif(sum(h.egresos) FILTER(WHERE h.estancias IS NOT NULL AND h.egresos>0),0),1)::float AS permanencia,
+ round(100*sum(h.fallecidos) FILTER(WHERE h.fallecidos IS NOT NULL AND h.egresos>0)::numeric/nullif(sum(h.egresos) FILTER(WHERE h.fallecidos IS NOT NULL AND h.egresos>0),0),2)::float AS mortalidad`;
 export function productionRoutes(app:FastifyInstance,db:pg.Pool){
  // El archivo viaja como bytes (sin base64) para no triplicar memoria con el .csv.gz nacional.
  app.addContentTypeParser(['application/gzip','application/octet-stream','text/csv'],{parseAs:'buffer',bodyLimit:PRODUCTION_MAX_BYTES},(_req,body,done)=>done(null,body));
@@ -79,22 +95,6 @@ export function productionRoutes(app:FastifyInstance,db:pg.Pool){
   }catch(e){await c.query('ROLLBACK');throw e;}finally{c.release();}
  });
 
- // Hechos de cada tabla y la cifra que la representa por IPRESS (la misma que usa el total del corte).
- // Las cifras NE_000x son NULL: sum() las ignora y una IPRESS sin ninguna cifra queda fuera, nunca en cero.
- const facts:Record<ProductionKind,{table:string;value:string}>={
-  B1:{table:'production_outpatient',value:'CASE WHEN atenciones_medicas IS NULL AND atenciones_no_medicas IS NULL THEN NULL ELSE coalesce(atenciones_medicas,0)+coalesce(atenciones_no_medicas,0) END'},
-  B2:{table:'production_morbidity',value:'atendidos'},C2:{table:'production_morbidity',value:'atendidos'},D2:{table:'production_morbidity',value:'atendidos'},
-  C1:{table:'production_emergency',value:'atenciones'},D1:{table:'production_hospital_services',value:'egresos'},
-  E:{table:'production_births',value:'partos'},G:{table:'production_procedures',value:'total'}};
- const factTables=[...new Map(Object.values(facts).map(f=>[f.table,f])).values()];
- // Total por import e IPRESS de todas las tablas, para los cortes de la subconsulta "imp".
- const allTotals=factTables.map(f=>`SELECT t.import_id,t.ipress_code,sum(${f.value}) AS total FROM ${f.table} t WHERE t.import_id IN (SELECT id FROM imp) GROUP BY 1,2 HAVING sum(${f.value}) IS NOT NULL`).join(' UNION ALL ');
- // Indicadores hospitalarios (D1). Cada cociente usa solo filas con numerador y denominador informados.
- const d1=`sum(h.ingresos)::int AS ingresos,sum(h.egresos)::int AS egresos,sum(h.estancias)::int AS estancias,sum(h.fallecidos)::int AS fallecidos,
-  round(sum(h.camas)::numeric/nullif(count(DISTINCT i.period) FILTER(WHERE h.camas IS NOT NULL),0),1)::float AS camas,
-  round(100*sum(h.pacientes_cama) FILTER(WHERE h.pacientes_cama IS NOT NULL AND h.dias_cama_disponible>0)::numeric/nullif(sum(h.dias_cama_disponible) FILTER(WHERE h.pacientes_cama IS NOT NULL AND h.dias_cama_disponible>0),0),1)::float AS ocupacion,
-  round(sum(h.estancias) FILTER(WHERE h.estancias IS NOT NULL AND h.egresos>0)::numeric/nullif(sum(h.egresos) FILTER(WHERE h.estancias IS NOT NULL AND h.egresos>0),0),1)::float AS permanencia,
-  round(100*sum(h.fallecidos) FILTER(WHERE h.fallecidos IS NOT NULL AND h.egresos>0)::numeric/nullif(sum(h.egresos) FILTER(WHERE h.fallecidos IS NOT NULL AND h.egresos>0),0),2)::float AS mortalidad`;
  const range=(q:{from?:string;to?:string})=>{const from=q.from??'',to=q.to??'';return month.test(from)&&month.test(to)&&from<=to?{from,to}:null;};
 
  // Resumen de una tabla para un rango de meses: totales, ranking de IPRESS, detalle propio de la tabla, sexo/edad y cobertura de reporte.

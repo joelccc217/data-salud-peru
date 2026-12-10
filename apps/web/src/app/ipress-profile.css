@@ -1,0 +1,9 @@
+/* Solo layout; colores desde tokens del tema central. */
+.ipress-search{grid-column:1/-1}
+@media(min-width:960px){.ipress-search{grid-column:span 2}}
+.ipress-top{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,260px),1fr));gap:8px}
+.ipress-top a{height:auto;min-height:56px;justify-content:flex-start;text-align:left;white-space:normal;padding-block:6px}
+a.prod-kpi{text-decoration:none}
+.ipress-link{color:var(--mat-sys-primary)}
+.ipress-link:focus-visible{outline:2px solid var(--mat-sys-primary);outline-offset:2px}
+.market-scroll th.ipress-rank,.market-scroll td.ipress-rank{min-width:0;width:3.5rem}
