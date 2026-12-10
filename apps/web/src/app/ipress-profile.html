@@ -1,0 +1,74 @@
+<section class="market-page">
+<header class="market-header"><div><h1>{{data?.info?.name??'Ficha IPRESS'}}</h1>
+@if(data;as d){<p>{{d.info.code}}@if(d.info.categoria){ · {{d.info.categoria}}} · {{sectorName(d.info.sector)}}@if(place){ · {{place}}}@if(d.info.unidadEjecutora){ · {{d.info.unidadEjecutora}}}</p>}
+@else{<p>Producción SUSALUD y acreditaciones de un establecimiento, frente a su competencia.</p>}</div>
+@if(data){<div class="market-actions"><a mat-stroked-button [href]="productionHref(kind)" (click)="follow($event,productionHref(kind))"><mat-icon>medical_services</mat-icon>Detalle en Producción</a><a mat-stroked-button [href]="marketHref()" (click)="follow($event,marketHref())"><mat-icon>analytics</mat-icon>Mercado</a></div>}
+</header>
+<div class="market-controls">
+<mat-form-field appearance="outline" subscriptSizing="dynamic" class="ipress-search"><mat-label>Buscar IPRESS por nombre o código</mat-label><mat-icon matPrefix>search</mat-icon>
+<input matInput [(ngModel)]="query" (input)="search()" [matAutocomplete]="auto" maxlength="80" autocomplete="off">
+<mat-autocomplete #auto="matAutocomplete" (optionSelected)="pick($event.option.value)">@for(h of hits;track h.code){<mat-option [value]="h.code"><span>{{h.name}}</span><small class="market-code">{{h.code}} · {{sectorName(h.sector)}}@if(h.distrito){ · {{h.distrito}}}@if(h.region){ · {{h.region}}}</small></mat-option>}</mat-autocomplete></mat-form-field>
+@if(data?.periods?.length){
+<mat-form-field appearance="outline" subscriptSizing="dynamic"><mat-label>Desde (MM-AAAA)</mat-label><mat-select [(ngModel)]="from" (selectionChange)="changeRange()">@for(p of data!.periods;track p){<mat-option [value]="p">{{month(p)}}</mat-option>}</mat-select></mat-form-field>
+<mat-form-field appearance="outline" subscriptSizing="dynamic"><mat-label>Hasta (MM-AAAA)</mat-label><mat-select [(ngModel)]="to" (selectionChange)="changeRange()">@for(p of data!.periods;track p){<mat-option [value]="p">{{month(p)}}</mat-option>}</mat-select></mat-form-field>}
+</div>
+@if(busy){<mat-progress-bar mode="indeterminate" aria-label="Cargando ficha"/>}@if(error){<app-error-notice [message]="error" [busy]="busy" (retry)="code?load():undefined"/>}
+@if(busy&&!data&&code){<app-loading-skeleton label="Cargando ficha"/>}
+
+@if(!code&&!busy){<mat-card appearance="outlined"><mat-card-content class="market-content">
+<div class="market-pane-head"><h3>Principales IPRESS por producción</h3><small>{{topNote}}</small></div>
+@if(!top.length){<p role="status">Busca una IPRESS por nombre o código. No hay producción cargada para la región y el rango elegidos.</p>}
+<div class="ipress-top">@for(t of top;track t.code){<a mat-stroked-button [href]="ficha(t.code)" (click)="follow($event,ficha(t.code))"><span>{{t.name}}</span><small class="market-code">{{t.code}} · {{t.categoria}} · {{t.distrito}}</small></a>}</div>
+</mat-card-content></mat-card>}
+
+@if(data;as d){<div class="market-page" [class.is-refreshing]="busy" [attr.aria-busy]="busy">
+@if(!d.from){<p role="status">No hay producción cargada para {{d.info.regionName??'la región de esta IPRESS'}}. Solo se muestran sus datos de catálogo.</p>}
+@else{<p class="market-note">Rango aplicado: <strong>{{applied}}</strong> · Competencia: IPRESS del mismo sector en {{d.info.regionName}}. Los meses sin archivo no cuentan como cero; s/d = la IPRESS reportó NE_0001/NE_0002.</p>
+
+<div class="prod-kpis" role="group" aria-label="Servicio a comparar">
+@for(t of tiles;track t.kind){<button type="button" class="prod-kpi" [attr.aria-pressed]="kind===t.kind" (click)="selectKind(t.kind)">
+<small>{{t.kind}} · {{t.label}}</small>
+<strong>{{t.value===null?'—':(t.value|number:'1.0-0')}}</strong>
+@if(t.value!==null){<small>{{t.unit}} · {{t.rank}}</small><small>{{t.share}}</small>}<small>{{t.note}}</small>
+</button>}
+<a class="prod-kpi" [href]="marketHref()" (click)="follow($event,marketHref())">
+<small>Acreditaciones SUSALUD</small>
+<strong>{{d.accreditation.total===null?'—':(+d.accreditation.total|number:'1.0-0')}}</strong>
+@if(d.accreditation.total!==null){<small>N.º {{d.accreditation.rank}} de {{d.accreditation.ipress}} en la región@if(d.accreditation.sector){ · N.º {{d.accreditation.sector_rank}} de {{d.accreditation.sector_ipress}} {{sectorName(d.accreditation.sector).toLowerCase()}}}</small>}
+<small>@if(!d.accreditation.months){Sin acreditaciones mensuales cargadas en el rango}@else{{{d.accreditation.months}} meses con reporte · ver Mercado}</small>
+</a>
+</div>
+
+<div class="prod-stats" role="list" aria-label="Indicadores de la IPRESS">
+<div role="listitem"><small>Atenciones por persona (consulta)</small><strong>{{perPerson===null?'—':(perPerson|number:'1.2-2')}}</strong></div>
+<div role="listitem"><small>Camas (promedio mensual)</small><strong>{{d.hospital?.camas==null?'—':(d.hospital!.camas|number:'1.0-1')}}</strong></div>
+<div role="listitem"><small>Ocupación de camas</small><strong>{{d.hospital?.ocupacion==null?'—':(d.hospital!.ocupacion|number:'1.1-1')+'%'}}</strong></div>
+<div role="listitem"><small>Estancia media</small><strong>{{d.hospital?.permanencia==null?'—':(d.hospital!.permanencia|number:'1.1-1')+' días'}}</strong></div>
+<div role="listitem"><small>Cesáreas</small><strong>{{cesarean===null?'—':(cesarean|number:'1.1-1')+'%'}}</strong></div>
+</div>
+
+<div class="market-board prod-board">
+<mat-card appearance="outlined" class="market-master"><mat-card-content class="market-content">
+<div class="market-pane-head"><h3>Competencia · {{service.label}}</h3><small>{{sectorName(own(kind)?.sector??d.info.sector)}} · {{d.info.regionName}}</small></div>
+@if(!compRows.length){<p role="status">La IPRESS no tiene {{service.unit}} en el rango; no hay posición que comparar.</p>}
+@else{<div class="market-scroll" tabindex="0" role="region" [attr.aria-label]="'Competencia en '+service.label"><table mat-table [dataSource]="compRows">
+<ng-container matColumnDef="rank"><th mat-header-cell *matHeaderCellDef class="number ipress-rank">N.º</th><td mat-cell *matCellDef="let r" class="number ipress-rank">{{r.rank}}</td></ng-container>
+<ng-container matColumnDef="name"><th mat-header-cell *matHeaderCellDef>IPRESS</th><td mat-cell *matCellDef="let r">@if(r.own){<strong>{{r.name}}</strong>}@else{<a class="ipress-link" [href]="ficha(r.code)" (click)="follow($event,ficha(r.code))">{{r.name}}</a>}<small class="market-code">{{r.code}}</small></td></ng-container>
+<ng-container matColumnDef="total"><th mat-header-cell *matHeaderCellDef class="number">{{service.unit}}</th><td mat-cell *matCellDef="let r" class="number">{{r.total|number:'1.0-0'}}</td></ng-container>
+<ng-container matColumnDef="share"><th mat-header-cell *matHeaderCellDef class="number">% sector</th><td mat-cell *matCellDef="let r" class="number">{{r.share===null?'—':(r.share|number:'1.1-1')+'%'}}</td></ng-container>
+<tr mat-header-row *matHeaderRowDef="compCols;sticky:true"></tr><tr mat-row *matRowDef="let row;columns:compCols" [class.market-selected]="row.own"></tr></table></div>
+<p class="market-note">Las 10 primeras del sector; si esta IPRESS queda fuera, aparece al final con su puesto.</p>}
+</mat-card-content></mat-card>
+
+<mat-card appearance="outlined"><mat-card-content class="market-content">
+<div class="market-pane-head"><h3>Evolución mensual</h3><small>{{d.monthly.length}} meses</small></div>
+<div echarts class="prod-chart-sm" [options]="chart" role="img" [attr.aria-label]="service.label+' por mes; la tabla siguiente tiene los valores'"></div>
+<div class="market-scroll" tabindex="0" role="region" aria-label="Producción y acreditaciones por mes"><table mat-table [dataSource]="d.monthly">
+<ng-container matColumnDef="period" sticky><th mat-header-cell *matHeaderCellDef>Mes</th><td mat-cell *matCellDef="let m">{{month(m.period)}}</td></ng-container>
+@for(k of kinds;track k.kind){<ng-container [matColumnDef]="k.kind"><th mat-header-cell *matHeaderCellDef class="number" [title]="k.label+' ('+k.unit+')'">{{k.label}}<small class="market-code">{{k.unit}}</small></th><td mat-cell *matCellDef="let m" class="number">{{cell(m,k.kind)}}</td></ng-container>}
+<ng-container matColumnDef="ac"><th mat-header-cell *matHeaderCellDef class="number">Acreditaciones</th><td mat-cell *matCellDef="let m" class="number">{{m.acreditaciones===null?'—':(+m.acreditaciones|number:'1.0-0')}}</td></ng-container>
+<tr mat-header-row *matHeaderRowDef="monthCols;sticky:true"></tr><tr mat-row *matRowDef="let row;columns:monthCols"></tr></table></div>
+</mat-card-content></mat-card>
+</div>}
+</div>}
+</section>

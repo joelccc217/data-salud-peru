@@ -55,3 +55,4 @@
 .market-month[aria-pressed=true] { color: var(--mat-sys-on-secondary-container); }
 .market-note { line-height: 1.5; }
 @media(min-width:1050px){.market-master{position:sticky;top:64px}}
+.ipress-link{color:var(--mat-sys-primary)}

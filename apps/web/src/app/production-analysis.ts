@@ -16,6 +16,7 @@ import type {EChartsCoreOption} from 'echarts/core';
 import {monthLabel} from './date-format';
 import {echarts,token} from './charts';
 import {UrlState} from './url-state';
+import {GlobalFilters} from './filters';
 import {ErrorNotice} from './error-notice';
 import {LoadingSkeleton} from './loading-skeleton';
 
@@ -43,7 +44,7 @@ const statusLabel:Record<Status,string>={reporto:'Con dato',NE_0001:'NE_0001',NE
 
 @Component({selector:'app-production-analysis',standalone:true,imports:[FormsModule,DecimalPipe,MatButtonModule,MatCardModule,MatFormFieldModule,MatSelectModule,MatTableModule,MatProgressBarModule,MatIconModule,MatButtonToggleModule,NgxEchartsDirective,ErrorNotice,LoadingSkeleton],providers:[provideEchartsCore({echarts})],templateUrl:'./production-analysis.html',styleUrls:['./market.css','./production-analysis.css']})
 export class ProductionAnalysis implements OnInit,OnDestroy{
- private http=inject(HttpClient);private url=inject(UrlState);private alive=true;private seq=0;private detailSeq=0;
+ private http=inject(HttpClient);private url=inject(UrlState);private filters=inject(GlobalFilters);private alive=true;private seq=0;private detailSeq=0;
  services=services;ages=ageGroups;month=monthLabel;statusLabel=statusLabel;
  regions:{code:string;name:string}[]=[];periods:string[]=[];region='';from='';to='';sector='PRIVADO';sectors:string[]=[];
  kind:Kind='B1';detailKind:Kind='B1';loaded:Kind[]=[];ipress='';busy=false;detailBusy=false;error='';detailError='';ready=false;
@@ -79,16 +80,17 @@ export class ProductionAnalysis implements OnInit,OnDestroy{
  async ngOnInit(){await this.init();}
  /** Región, rango, sector, servicio e IPRESS se leen de la URL (recarga o enlace compartido). */
  async init(){
-  this.busy=true;this.error='';const q=this.url.params();
+  this.busy=true;this.error='';const q=this.url.params(),g=this.filters.state();
   try{
    const imports=(await firstValueFrom(this.http.get<Imp[]>('/api/produccion/imports'))).filter(i=>i.active);
    const rs=new Map<string,string>();for(const i of imports)rs.set(i.region_code,i.region);
    this.regions=[...rs.entries()].map(([code,name])=>({code,name})).sort((a,b)=>a.name.localeCompare(b.name,'es'));
-   const region=q.get('region');this.region=this.regions.find(r=>r.code===region)?.code??this.regions.find(r=>r.code==='16')?.code??this.regions[0]?.code??'';
+   const region=q.get('region')??g.region;this.region=this.regions.find(r=>r.code===region)?.code??this.regions.find(r=>r.code==='16')?.code??this.regions[0]?.code??'';
    this.periods=[...new Set(imports.map(i=>i.period))].sort();
-   const from=q.get('desde')??'',to=q.get('hasta')??'';this.from=this.to=this.periods.at(-1)??'';
-   if(this.periods.includes(from)&&this.periods.includes(to)){this.from=from<=to?from:to;this.to=from<=to?to:from;}
-   const sector=q.get('sector');if(sector)this.sector=sector==='todos'?'':sector;
+   // Rango de la URL o global, ajustado a los meses cargados que caen dentro; si ninguno cae, el último mes.
+   const a=q.get('desde')??g.from,b=q.get('hasta')??g.to,[from,to]=a<=b?[a,b]:[b,a],inside=this.periods.filter(p=>p>=from&&p<=to);
+   this.from=inside[0]??this.periods.at(-1)??'';this.to=inside.at(-1)??this.periods.at(-1)??'';
+   const sector=q.get('sector')??(g.sector===null?null:g.sector||'todos');if(sector)this.sector=sector==='todos'?'':sector;
    this.loaded=services.map(s=>s.kind).filter(k=>imports.some(i=>i.kind===k));
    const kind=q.get('servicio');this.kind=this.loaded.includes(kind as Kind)?kind as Kind:this.loaded[0]??'B1';
    this.crossCols=['name','categoria',...this.loaded,...(this.loaded.includes('D1')?['camas']:[]),...(this.loaded.includes('E')?['cesarea']:[]),'acreditaciones'];
@@ -97,7 +99,10 @@ export class ProductionAnalysis implements OnInit,OnDestroy{
   finally{if(!this.region)this.busy=false;}
  }
  retry(){return this.regions.length?this.load(this.ipress):this.init();}
- private syncUrl(){if(this.alive&&this.ready)this.url.patch({region:this.region,desde:this.from,hasta:this.to,sector:this.sector||'todos',servicio:this.kind,ipress:this.ipress});}
+ private syncUrl(){if(!this.alive||!this.ready)return;this.url.patch({region:this.region,desde:this.from,hasta:this.to,sector:this.sector||'todos',servicio:this.kind,ipress:this.ipress});this.filters.set({region:this.region,from:this.from,to:this.to,sector:this.sector});}
+ /** Ficha de la IPRESS con los filtros vigentes; clic normal navega dentro de la app. */
+ ficha(code:string){return this.filters.ipressHref(code)+'&servicio='+this.kind;}
+ follow(e:MouseEvent,href:string){this.url.follow(e,href);}
  ngOnDestroy(){this.alive=false;this.seq++;this.detailSeq++;}
  changeRange(){if(this.from&&this.to&&this.from>this.to)[this.from,this.to]=[this.to,this.from];void this.load();}
 

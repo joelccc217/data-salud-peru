@@ -17,3 +17,6 @@
 .prod-stats strong{font-size:1.25rem;font-weight:500;font-variant-numeric:tabular-nums}
 .prod-stats small{font-size:.8125rem;color:var(--mat-sys-on-surface-variant)}
 .prod-board .market-detail>*,.prod-board .market-content>section{min-width:0}
+.ipress-name{display:flex;align-items:center;gap:2px}
+.ipress-name>a{flex:none}
+.ipress-link{color:var(--mat-sys-primary)}
