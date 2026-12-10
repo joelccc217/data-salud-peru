@@ -1,6 +1,6 @@
 import {registerLocaleData} from '@angular/common';
 import localeEsPe from '@angular/common/locales/es-PE';
-import {Component, OnInit, signal, inject} from '@angular/core';
+import {Component, OnInit, signal, inject, LOCALE_ID} from '@angular/core';
 import {bootstrapApplication} from '@angular/platform-browser';
 import {FormsModule} from '@angular/forms';
 import {HttpClient, provideHttpClient} from '@angular/common/http';
@@ -37,4 +37,4 @@ class App implements OnInit {
  async logout(){this.busy.set(true);this.error.set('');try{await firstValueFrom(this.http.post('/api/auth/logout',{}));this.user.set(null);this.navigate('home');}catch{this.error.set('No fue posible cerrar la sesión.');}finally{this.busy.set(false);}}
 }
 registerLocaleData(localeEsPe);
-bootstrapApplication(App,{providers:[provideHttpClient(),provideAnimationsAsync()]});
+bootstrapApplication(App,{providers:[provideHttpClient(),provideAnimationsAsync(),{provide:LOCALE_ID,useValue:'es-PE'}]});
