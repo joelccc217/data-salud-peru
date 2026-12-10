@@ -1,6 +1,9 @@
 # Reglas del proyecto
 
-- Angular Material 20 y Angular CDK son las únicas bibliotecas de componentes visuales. Tema oficial precompilado azure-blue.css sin modificaciones. Roboto e iconos Material.
+- Angular Material 20 y Angular CDK son las únicas bibliotecas de componentes visuales. Tema oficial precompilado azure-blue.css sin modificaciones de color ni tipografía. Roboto e iconos Material.
+- Densidad compacta oficial: `src/density.scss` aplica `mat.theme((density: -2))`. Ajustar densidad solo ahí, con la API de Material.
+- Gráficos: ECharts mediante ngx-echarts, con imports modulares registrados en `src/app/charts.ts` (no importar `echarts` completo). Colores tomados de los tokens `--mat-sys-*` con `token()`. Todo gráfico tiene una tabla o controles accesibles equivalentes y no inventa valores: un mes sin reporte es un hueco, no cero.
+- Las vistas pesadas se cargan con `@defer` en app.html para mantener el bundle inicial pequeño.
 - No PrimeNG, Bootstrap, Tailwind, temas personalizados ni overrides de estilos internos Material, ::ng-deep o !important.
 - CSS propio solo para layout, espaciado, comportamiento responsive y semántica; utilizar tokens oficiales si se necesita color.
 - Mobile first: probar 360, 600, 960, 1280, 1920 y 2560 px; contenido analítico sin max-width global; tablas con scroll local; formularios con ancho legible.

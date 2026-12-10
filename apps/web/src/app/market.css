@@ -23,19 +23,25 @@
 .market-scroll table{width:100%;min-width:0}
 .market-scroll th,.market-scroll td{font-size:.9375rem;line-height:1.35;overflow-wrap:normal}
 .market-scroll th.number,.market-scroll td.number{white-space:nowrap}
-.market-scroll td:first-child{min-width:118px}
-.market-link{white-space:normal;text-align:left;max-width:100%;height:auto;min-height:36px;padding-block:4px;overflow-wrap:anywhere}
+.market-scroll td:first-child{min-width:150px}
+.market-link{white-space:normal;text-align:left;max-width:100%;height:auto;min-height:32px;padding-block:2px;overflow-wrap:break-word;hyphens:auto}
 .market-link mat-icon{flex:none}
 .market-selected{background:var(--mat-sys-secondary-container);color:var(--mat-sys-on-secondary-container)}
 .market-breadcrumb{font-size:.875rem}
 .market-months{display:flex;gap:6px;overflow:auto;padding-block:4px}
-.market-month{flex:0 0 104px;height:auto;min-height:72px;white-space:normal;padding:8px}
+.market-month{flex:0 0 88px;height:auto;min-height:56px;white-space:normal;padding:4px 6px}
 .market-month span,.market-month strong,.market-month small{display:block}
 .market-month small{font-size:.75rem}
 .market-month[aria-pressed=true]{background:var(--mat-sys-secondary-container)}
 .market-code{display:block;color:var(--mat-sys-on-surface-variant)}
-@media(min-width:1050px){.market-board{grid-template-columns:minmax(270px,1fr) minmax(0,2.15fr)}.market-master .market-scroll{max-height:67vh}}
+@media(min-width:1050px){.market-board{grid-template-columns:minmax(340px,1fr) minmax(0,2fr)}.market-master .market-scroll{max-height:67vh}}
 @media(min-width:1450px){.market-pair{grid-template-columns:repeat(2,minmax(0,1fr))}}
 
-.market-pair .market-scroll{max-height:30vh}
+.market-pair .market-scroll{max-height:clamp(240px,42vh,520px)}
 @media(min-width:1050px){.market-master .market-scroll{max-height:58vh}}
+
+/* Barra de proporción respecto al primer valor del ranking; el % exacto está en su columna. */
+.market-bar{display:block;height:4px;margin:2px 0 0 16px;max-width:calc(100% - 16px);border-radius:2px;background:var(--mat-sys-primary);opacity:.55}
+/* Mapa de calor: --heat va de 0 a 1 según la celda mayor de la matriz. */
+.market-heat{background:color-mix(in srgb,var(--mat-sys-primary) calc(var(--heat,0)*35%),transparent)}
+.market-chart{height:200px;width:100%}

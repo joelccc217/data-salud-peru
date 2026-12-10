@@ -19,6 +19,7 @@
               "@fontsource/roboto/500.css",
               "@fontsource/roboto/700.css",
               "material-icons/iconfont/material-icons.css",
+              "src/density.scss",
               "src/styles.css"
             ],
             "polyfills": [
