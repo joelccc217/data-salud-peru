@@ -20,10 +20,13 @@ import {MasterCatalogs} from './master-catalogs';
 import {displayDate,parseDate} from './date-format';
 import {UrlState} from './url-state';
 import {ErrorNotice} from './error-notice';
-const tabs=['resumen','importaciones','archivos','auditoria','almacenamiento','nueva-carga','grupos','subcoberturas','produccion','fuentes','catalogos'];
+import {MacroContext} from './macro-context';
+const tabs=['resumen','importaciones','archivos','auditoria','almacenamiento','nueva-carga','grupos','subcoberturas','produccion','fuentes','catalogos','bcrp'];
+/** Pestañas fusionadas: los enlaces antiguos siguen funcionando. */
+const merged:Record<string,string>={archivos:'importaciones',almacenamiento:'resumen'};
 @Component({standalone:true,imports:[FormsModule,MatDialogModule,MatButtonModule,MatFormFieldModule,MatInputModule],template:`<h2 mat-dialog-title>Cambiar estado del corte</h2><mat-dialog-content><p>La desactivación conserva archivos y registros, pero los retira del análisis.</p><mat-form-field appearance="outline"><mat-label>Motivo</mat-label><textarea matInput [(ngModel)]="reason" maxlength="500"></textarea></mat-form-field></mat-dialog-content><mat-dialog-actions align="end"><button mat-button mat-dialog-close>Cancelar</button><button mat-flat-button [disabled]="reason.trim().length<3" [mat-dialog-close]="reason.trim()">Confirmar</button></mat-dialog-actions>`})
 class StatusDialog{reason='';}
-@Component({selector:'app-data-center',standalone:true,imports:[FormsModule,DatePipe,DecimalPipe,JsonPipe,MatButtonModule,MatCardModule,MatIconModule,MatTableModule,MatFormFieldModule,MatInputModule,MatPaginatorModule,MatProgressBarModule,MatDialogModule,ErrorNotice,Accreditations,BusinessClassifications,CommercialMonthImport,ProductionImport,MasterCatalogs],templateUrl:'./data-center.html'})
+@Component({selector:'app-data-center',standalone:true,imports:[FormsModule,DatePipe,DecimalPipe,JsonPipe,MatButtonModule,MatCardModule,MatIconModule,MatTableModule,MatFormFieldModule,MatInputModule,MatPaginatorModule,MatProgressBarModule,MatDialogModule,ErrorNotice,Accreditations,BusinessClassifications,CommercialMonthImport,ProductionImport,MasterCatalogs,MacroContext],templateUrl:'./data-center.html'})
 export class DataCenter implements OnInit{
  private http=inject(HttpClient);private dialog=inject(MatDialog);private url=inject(UrlState);
  overview:any=null;imports:any[]=[];files:any[]=[];audit:any[]=[];selected:any=null;event:any=null;
@@ -32,9 +35,11 @@ export class DataCenter implements OnInit{
  importCols=['date','actor','scope','files','bytes','facts','active','actions'];fileCols=['kind','filename','bytes','hash','actions'];auditCols=['date','actor','action','result','details'];storageCols=['name','table_bytes','index_bytes','total_bytes'];
  /** La pestaña activa vive en la URL (?pestana=...) para recargar o compartir sin perder la ubicación. */
  private destroy=inject(DestroyRef);
- readonly labels=['Resumen','Importaciones','Archivos originales','Auditoría','Almacenamiento','Nueva carga','Constructor de grupos','Subcoberturas mensuales','Producción SUSALUD','Acreditaciones de salud','Catálogos maestros'];
- private syncTab(){this.tab=Math.max(0,tabs.indexOf(this.url.params().get('pestana')??''));}
- async ngOnInit(){this.syncTab();const update=()=>{if(this.url.path()!=='/centro-datos')return;const previous=this.tab;this.syncTab();if(previous!==this.tab&&[0,1,3,4].includes(this.tab))void this.reload();};const a=this.url.opened.subscribe(update),b=this.url.popped.subscribe(update);this.destroy.onDestroy(()=>{a.unsubscribe();b.unsubscribe();});await this.reload();}
+ readonly labels=['Resumen','Importaciones','Archivos originales','Auditoría','Almacenamiento','Nueva carga','Constructor de grupos','Subcoberturas mensuales','Producción SUSALUD','Acreditaciones de salud','Catálogos maestros','Series BCRP'];
+ /** Series BCRP: últimos 24 meses hasta el mes actual. */
+ readonly macroTo=new Date().toISOString().slice(0,7);readonly macroFrom=(()=>{const d=new Date();d.setUTCDate(1);d.setUTCMonth(d.getUTCMonth()-23);return d.toISOString().slice(0,7);})();
+ private syncTab(){const k=this.url.params().get('pestana')??'';this.tab=Math.max(0,tabs.indexOf(merged[k]??k));}
+ async ngOnInit(){this.syncTab();const update=()=>{if(this.url.path()!=='/centro-datos')return;const previous=this.tab;this.syncTab();if(previous!==this.tab&&[0,1,3].includes(this.tab))void this.reload();};const a=this.url.opened.subscribe(update),b=this.url.popped.subscribe(update);this.destroy.onDestroy(()=>{a.unsubscribe();b.unsubscribe();});await this.reload();}
  changeTab(i:number){this.url.open('/centro-datos',i?'pestana='+tabs[i]:'');}
  bytes(v:unknown){const n=Number(v)||0;return n>=1073741824?(n/1073741824).toFixed(2)+' GB':n>=1048576?(n/1048576).toFixed(2)+' MB':n>=1024?(n/1024).toFixed(1)+' KB':n+' B';}
  get visibleImports(){return this.imports.filter(i=>{const parts=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Lima',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date(i.created_at));const day=['year','month','day'].map(k=>parts.find(p=>p.type===k)?.value??'').join('-');return (!this.appliedFrom||day>=this.appliedFrom)&&(!this.appliedTo||day<=this.appliedTo);});}
@@ -43,7 +48,7 @@ export class DataCenter implements OnInit{
  async reload(){this.busy=true;this.error='';try{const [o,i]=await Promise.all([firstValueFrom(this.http.get('/api/data-center/overview')),firstValueFrom(this.http.get<any[]>('/api/data-center/imports'))]);this.overview=o;this.imports=i;await this.loadAudit();}catch(e:any){this.error=e.error?.message??'No se pudo consultar el centro de datos';}finally{this.busy=false;}}
  async loadAudit(){try{const x=await firstValueFrom(this.http.get<{rows:any[];count:number}>('/api/data-center/audit',{params:new HttpParams().set('search',this.search).set('page',this.page).set('size',this.size).set('from',this.appliedFrom).set('to',this.appliedTo)}));this.audit=x.rows;this.count=x.count;}catch(e:any){this.error=e.error?.message??'No se pudo consultar auditoría';}}
  auditPage(e:PageEvent){this.page=e.pageIndex;this.size=e.pageSize;void this.loadAudit();}
- async showFiles(i:any){this.selected=i;this.files=[];this.changeTab(2);try{this.files=await firstValueFrom(this.http.get<any[]>('/api/data-center/imports/'+i.id+'/files'));}catch(e:any){this.error=e.error?.message??'No se pudo consultar archivos';}}
+ async showFiles(i:any){this.selected=i;this.files=[];try{this.files=await firstValueFrom(this.http.get<any[]>('/api/data-center/imports/'+i.id+'/files'));setTimeout(()=>document.getElementById('dc-files')?.scrollIntoView({behavior:'smooth',block:'start'}));}catch(e:any){this.error=e.error?.message??'No se pudo consultar archivos';}}
  async status(i:any){const reason=await firstValueFrom(this.dialog.open(StatusDialog).afterClosed());if(!reason)return;this.busy=true;try{await firstValueFrom(this.http.post('/api/data-center/imports/'+i.id+'/status',{active:!i.active,reason}));await this.reload();}catch(e:any){this.error=e.error?.message??'No se pudo cambiar estado';}finally{this.busy=false;}}
  async download(f:any){try{const b=await firstValueFrom(this.http.get('/api/data-center/imports/'+this.selected.id+'/files/'+f.kind+'/download',{responseType:'blob'}));const url=URL.createObjectURL(b);const a=document.createElement('a');a.href=url;a.download=f.filename;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);await this.loadAudit();}catch(e:any){this.error=e.error?.message??'No se pudo descargar';}}
 }

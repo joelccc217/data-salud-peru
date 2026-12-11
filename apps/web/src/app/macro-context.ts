@@ -13,6 +13,7 @@ import type {EChartsCoreOption} from 'echarts/core';
 import {echarts,token} from './charts';
 import {monthLabel,displayDate} from './date-format';
 import {ErrorNotice} from './error-notice';
+import {UrlState} from './url-state';
 
 type Series={code:string;label:string;unit:string;topic:string;bcrp_name:string|null;last_fetch_at:string|null;last_error:string|null;last_period:string|null;values:{period:string;value:number}[]};
 type Tile=Series&{current:{period:string;value:number}|null;yoy:number|null;yoyLabel:string;lagged:boolean;inRange:{period:string;value:number}[];chart:EChartsCoreOption};
@@ -21,13 +22,19 @@ const shift=(p:string,m:number)=>{const [y,mo]=p.split('-').map(Number),d=new Da
 /** Contexto económico del BCRP para el rango global: último valor, variación anual y evolución mensual de cada serie. */
 @Component({selector:'app-macro-context',standalone:true,imports:[FormsModule,DecimalPipe,MatButtonModule,MatCardModule,MatFormFieldModule,MatInputModule,MatIconModule,NgxEchartsDirective,ErrorNotice],providers:[provideEchartsCore({echarts})],templateUrl:'./macro-context.html',styleUrls:['./market.css','./production-analysis.css']})
 export class MacroContext implements OnDestroy{
- private http=inject(HttpClient);private seq=0;
+ private http=inject(HttpClient);private url=inject(UrlState);private seq=0;
  from=input.required<string>();to=input.required<string>();
+ /** En Centro de datos: muestra todas las series (también sin dato) y los controles de administración. */
+ manage=input(false);
  month=monthLabel;
  tiles:Tile[]=[];admin=false;busy=false;error='';notice='';updated='';
  add={code:'',label:'',unit:''};adding=false;
  constructor(){effect(()=>{const f=this.from(),t=this.to();if(f&&t)void this.load(f,t);});}
  ngOnDestroy(){this.seq++;}
+ /** En Inicio solo se muestran las series con valor; las demás se administran en Centro de datos. */
+ get visible(){return this.manage()?this.tiles:this.tiles.filter(t=>t.current);}
+ get hidden(){return this.tiles.length-this.visible.length;}
+ follow(e:MouseEvent,href:string){this.url.follow(e,href);}
  async load(from=this.from(),to=this.to()){const seq=++this.seq;this.busy=true;this.error='';
   try{const r=await firstValueFrom(this.http.get<{admin:boolean;series:Series[]}>('/api/macro',{params:new HttpParams().set('from',from).set('to',to)}));
    if(seq!==this.seq)return;this.admin=r.admin;this.tiles=r.series.map(s=>this.tile(s,from,to));
