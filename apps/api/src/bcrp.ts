@@ -38,10 +38,11 @@ export function parseBcrp(text:string):BcrpSeries{
 const snippet=(t:string)=>JSON.stringify(t.replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>/gi,' ').replace(/<[^>]+>/g,' ').replace(/\s+/g,' ').trim().slice(0,160)||'(vacía)');
 // El BCRP puede rechazar o responder HTML a clientes sin cabeceras de navegador; se envían las de un navegador común.
 const headers={'user-agent':'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36','accept':'application/json,text/plain,*/*','accept-language':'es-PE,es;q=0.9'};
-export async function fetchSeries(code:string,toYear=new Date().getFullYear()):Promise<BcrpSeries>{
+export async function fetchSeries(code:string):Promise<BcrpSeries>{
  if(!seriesCode.test(code))throw new Error('Código BCRP mensual inválido');
- // Formato documentado con idioma y, si no responde JSON, sin idioma.
- const urls=[`${BASE}/${code}/json/${FIRST_YEAR}-1/${toYear}-12/esp`,`${BASE}/${code}/json/${FIRST_YEAR}-1/${toYear}-12`];
+ // Hasta el mes actual (sin meses futuros); primero sin idioma (formato probado en producción) y luego con `/esp`.
+ const now=new Date(),end=`${now.getFullYear()}-${now.getMonth()+1}`,range=`${BASE}/${code}/json/${FIRST_YEAR}-1/${end}`;
+ const urls=[range,range+'/esp'];
  let last:Error|null=null;
  for(const url of urls){
   try{const res=await fetch(url,{signal:AbortSignal.timeout(30_000),headers,redirect:'follow'});const text=await res.text();
