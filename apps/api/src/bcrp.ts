@@ -22,9 +22,9 @@ export function parsePeriod(name:string):string|null{
 export type BcrpSeries={name:string;values:{period:string;value:number}[]};
 /** Interpreta la respuesta JSON del BCRP para una sola serie. Lanza un error legible si no es una serie mensual válida. */
 export function parseBcrp(text:string):BcrpSeries{
- let j:any;try{j=JSON.parse(text.replace(/^﻿/,'').trim());}catch{throw new Error('El BCRP no devolvió JSON (¿código inexistente?)');}
+ let j:any;try{j=JSON.parse(text.replace(/^﻿/,'').trim());}catch{throw new Error('El BCRP no devolvió JSON: '+snippet(text));}
  const name=j?.config?.series?.[0]?.name;
- if(typeof name!=='string'||!Array.isArray(j.periods))throw new Error('Respuesta del BCRP sin serie');
+ if(typeof name!=='string'||!Array.isArray(j.periods))throw new Error('Respuesta del BCRP sin serie (¿código inexistente?)');
  const values:BcrpSeries['values']=[];
  for(const p of j.periods){
   const period=parsePeriod(String(p?.name??''));const raw=String(p?.values?.[0]??'').trim();
@@ -34,11 +34,22 @@ export function parseBcrp(text:string):BcrpSeries{
  }
  return {name:name.trim(),values};
 }
+/** Primeros caracteres legibles de una respuesta no JSON (página de error o de bloqueo) para diagnosticar. */
+const snippet=(t:string)=>JSON.stringify(t.replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>/gi,' ').replace(/<[^>]+>/g,' ').replace(/\s+/g,' ').trim().slice(0,160)||'(vacía)');
+// El BCRP puede rechazar o responder HTML a clientes sin cabeceras de navegador; se envían las de un navegador común.
+const headers={'user-agent':'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36','accept':'application/json,text/plain,*/*','accept-language':'es-PE,es;q=0.9'};
 export async function fetchSeries(code:string,toYear=new Date().getFullYear()):Promise<BcrpSeries>{
  if(!seriesCode.test(code))throw new Error('Código BCRP mensual inválido');
- const res=await fetch(`${BASE}/${code}/json/${FIRST_YEAR}-1/${toYear}-12/esp`,{signal:AbortSignal.timeout(30_000),headers:{accept:'application/json'}});
- if(!res.ok)throw new Error(`BCRP respondió ${res.status}`);
- return parseBcrp(await res.text());
+ // Formato documentado con idioma y, si no responde JSON, sin idioma.
+ const urls=[`${BASE}/${code}/json/${FIRST_YEAR}-1/${toYear}-12/esp`,`${BASE}/${code}/json/${FIRST_YEAR}-1/${toYear}-12`];
+ let last:Error|null=null;
+ for(const url of urls){
+  try{const res=await fetch(url,{signal:AbortSignal.timeout(30_000),headers,redirect:'follow'});const text=await res.text();
+   if(!res.ok)throw new Error(`BCRP respondió ${res.status}: ${snippet(text)}`);
+   return parseBcrp(text);}
+  catch(e:any){const cause=e?.cause?.code??e?.cause?.message;last=new Error(String(e?.message??e)+(cause?` (${cause})`:''));if(/sin serie/.test(last.message))break;}
+ }
+ throw last??new Error('BCRP sin respuesta');
 }
 async function store(db:pg.Pool,code:string,s:BcrpSeries){
  const c=await db.connect();
