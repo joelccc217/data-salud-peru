@@ -5,3 +5,4 @@
 .users-table-wrap table{width:100%;font-size:15px}
 .users-actions{display:flex;gap:4px;align-items:center;white-space:nowrap}
 .users-muted{color:var(--mat-sys-on-surface-variant)}
+.users-editing td{background:var(--mat-sys-surface-container-high)}
