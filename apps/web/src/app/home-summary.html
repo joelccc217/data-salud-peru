@@ -20,6 +20,8 @@
 <small>{{a.ipress|number}} IPRESS · todos los sectores</small><small>@if(a.months){{{a.months}} meses con reporte}@else{Sin acreditaciones mensuales en el rango}</small></a>}
 </div>
 
+<app-macro-context [from]="from" [to]="to"/>
+
 <div class="market-pair">
 <mat-card appearance="outlined"><mat-card-content class="market-content">
 <div class="market-pane-head"><h3>Consultas por acreditación</h3><small>por sector</small></div>

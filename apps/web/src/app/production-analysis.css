@@ -20,3 +20,6 @@
 .ipress-name{display:flex;align-items:center;gap:2px}
 .ipress-name>a{flex:none}
 .ipress-link{color:var(--mat-sys-primary)}
+.macro-kpi{cursor:default}
+.macro-spark{height:56px;width:100%}
+.macro-kpi details summary{cursor:pointer;font-size:.8125rem}

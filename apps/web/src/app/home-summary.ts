@@ -15,6 +15,7 @@ import {UrlState} from './url-state';
 import {GlobalFilters} from './filters';
 import {services} from './production-analysis';
 import {ErrorNotice} from './error-notice';
+import {MacroContext} from './macro-context';
 
 type Kind=typeof services[number]['kind'];
 type Panorama={totals:{kind:Kind;sector:string;total:string;ipress:number}[];status:{kind:Kind;sector:string;status:string;ipress:number}[];periods:{kind:Kind;periods:string[]}[]};
@@ -24,7 +25,7 @@ type Indicators={beds:Beds[];coverage:{sector:string;ipress:number;consultas:str
 export const TARGET_OCCUPANCY=85;
 
 /** Inicio: indicadores clave de la región, rango y sector globales; cada cifra enlaza a su vista de detalle ya filtrada. */
-@Component({selector:'app-home-summary',standalone:true,imports:[FormsModule,DecimalPipe,MatButtonModule,MatCardModule,MatFormFieldModule,MatSelectModule,MatTableModule,MatProgressBarModule,MatIconModule,ErrorNotice],templateUrl:'./home-summary.html',styleUrls:['./market.css','./production-analysis.css','./ipress-profile.css']})
+@Component({selector:'app-home-summary',standalone:true,imports:[FormsModule,DecimalPipe,MatButtonModule,MatCardModule,MatFormFieldModule,MatSelectModule,MatTableModule,MatProgressBarModule,MatIconModule,ErrorNotice,MacroContext],templateUrl:'./home-summary.html',styleUrls:['./market.css','./production-analysis.css','./ipress-profile.css']})
 export class HomeSummary implements OnInit,OnDestroy{
  private http=inject(HttpClient);private url=inject(UrlState);filters=inject(GlobalFilters);private seq=0;private alive=true;
  month=monthLabel;target=TARGET_OCCUPANCY;
