@@ -7,7 +7,7 @@
 - No PrimeNG, Bootstrap, Tailwind, temas por módulo ni overrides de estilos internos Material, ::ng-deep o !important.
 - CSS propio solo para layout, espaciado, comportamiento responsive y semántica; utilizar los tokens semánticos del tema central si se necesita color.
 - Mobile first: probar 360, 600, 960, 1280, 1920 y 2560 px; contenido analítico sin max-width global; tablas con scroll local; formularios con ancho legible.
-- Reutilizar shell estilo Easypanel y patrones del catálogo Componentes. Añadir ejemplos funcionales antes de generalizar patrones nuevos. No alterar autenticación o infraestructura para cambios visuales.
+- Reutilizar shell estilo Easypanel y los patrones ya usados en las vistas (filtros `market-controls`, tarjetas `prod-kpi`, tablas `market-scroll`). La página demo Componentes se retiró en v0.8: no reintroducir catálogos con datos ficticios. No alterar autenticación o infraestructura para cambios visuales.
 - No publicar secretos ni datos privados. Ejecutar npm run build en apps/web antes de merge.
 
 ## Fechas y lectura

@@ -21,7 +21,6 @@ import {MatProgressSpinnerModule} from '@angular/material/progress-spinner';
 import {MatMenuModule} from '@angular/material/menu';
 import {FieldIntelligence} from './app/field-intelligence';
 import {MorbidityExplorer} from './app/morbidity-explorer';
-import {Showcase} from './app/showcase';
 import {Market} from './app/market';
 import {ProductionAnalysis} from './app/production-analysis';
 import {DataCenter} from './app/data-center';
@@ -32,12 +31,18 @@ import {HomeSummary} from './app/home-summary';
 import {UsersAdmin} from './app/users-admin';
 import {SessionEvents, sessionInterceptor} from './app/session';
 import {cacheInterceptor} from './app/http-cache';
-type Page='users'|'home'|'components'|'accreditations'|'production'|'data-center'|'field'|'morbidity'|'ipress';
-const routes:Record<Page,{path:string;title:string}>={home:{path:'/',title:'Inicio'},field:{path:'/campo',title:'Inteligencia de campo'},morbidity:{path:'/morbilidad',title:'Explorador de morbilidad'},accreditations:{path:'/mercado',title:'Mercado sanitario'},ipress:{path:'/ipress',title:'Ficha IPRESS'},production:{path:'/produccion',title:'Producción asistencial'},'data-center':{path:'/centro-datos',title:'Centro de datos'},components:{path:'/componentes',title:'Componentes'},users:{path:'/usuarios',title:'Usuarios'}};
+type Page='users'|'home'|'accreditations'|'production'|'data-center'|'field'|'morbidity'|'ipress';
+const routes:Record<Page,{path:string;title:string}>={home:{path:'/',title:'Inicio'},field:{path:'/campo',title:'Inteligencia de campo'},morbidity:{path:'/morbilidad',title:'Explorador de morbilidad'},accreditations:{path:'/mercado',title:'Mercado sanitario'},ipress:{path:'/ipress',title:'Ficha IPRESS'},production:{path:'/produccion',title:'Producción asistencial'},'data-center':{path:'/centro-datos',title:'Centro de datos'},users:{path:'/usuarios',title:'Usuarios'}};
+/** Menú lateral: análisis primero; campo y administración aparte. */
+const nav:{label:string;admin?:boolean;items:{page:Page;icon:string}[]}[]=[
+ {label:'ANÁLISIS',items:[{page:'home',icon:'home'},{page:'accreditations',icon:'analytics'},{page:'production',icon:'medical_services'},{page:'morbidity',icon:'query_stats'},{page:'ipress',icon:'local_hospital'}]},
+ {label:'CAMPO',items:[{page:'field',icon:'qr_code_scanner'}]},
+ {label:'ADMINISTRACIÓN',admin:true,items:[{page:'data-center',icon:'storage'},{page:'users',icon:'manage_accounts'}]}];
+const sections:Partial<Record<Page,string>>={accreditations:'Análisis',production:'Análisis',morbidity:'Análisis',ipress:'Análisis',field:'Campo','data-center':'Administración',users:'Administración'};
 const filtered:Page[]=['home','accreditations','production','morbidity','ipress'];
 const pageFor=(path:string)=>(Object.keys(routes) as Page[]).find(p=>routes[p].path===path.replace(/\/+$/,'')||(p==='home'&&path==='/'));
 type User={id:string,email:string|null,dni:string|null,full_name:string|null,role:string,must_change_password:boolean};
-@Component({selector:'app-root',standalone:true,imports:[FormsModule,MatButtonModule,MatCardModule,MatFormFieldModule,MatInputModule,MatToolbarModule,MatSidenavModule,MatListModule,MatIconModule,MatProgressSpinnerModule,MatMenuModule,Showcase,Market,ProductionAnalysis,DataCenter,FieldIntelligence,MorbidityExplorer,IpressProfile,HomeSummary,UsersAdmin],templateUrl:'./app/app.html'})
+@Component({selector:'app-root',standalone:true,imports:[FormsModule,MatButtonModule,MatCardModule,MatFormFieldModule,MatInputModule,MatToolbarModule,MatSidenavModule,MatListModule,MatIconModule,MatProgressSpinnerModule,MatMenuModule,Market,ProductionAnalysis,DataCenter,FieldIntelligence,MorbidityExplorer,IpressProfile,HomeSummary,UsersAdmin],templateUrl:'./app/app.html'})
 class App implements OnInit {
  user=signal<User|null>(null); loading=signal(true); busy=signal(false); error=signal(''); email=''; password='';
  /** Cambio de contraseña: obligatorio con contraseña temporal, opcional desde el menú de cuenta. */
@@ -59,12 +64,16 @@ class App implements OnInit {
  /** Clic normal navega dentro de la app; Ctrl/Cmd/Shift o botón central abren en otra pestaña. */
  follow(e:MouseEvent,page:Page){if(e.ctrlKey||e.metaKey||e.shiftKey||e.altKey||e.button!==0)return;e.preventDefault();this.navigate(page);}
  navigate(page:Page){this.url.go(routes[page].path,this.query(page));this.page.set(page);this.title.setTitle(routes[page].title+' · Data Salud Perú');this.mobileOpen.set(false);}
+ readonly routes=routes;
+ get nav(){return nav.filter(g=>!g.admin||this.user()?.role==='admin');}
+ /** Título de la barra superior: sección / vista. */
+ get heading(){const p=this.page(),s=sections[p];return (s?s+' / ':'')+routes[p].title;}
  readonly dcGroups=[
- {label:'Gestión',items:[{key:'resumen',label:'Resumen'},{key:'importaciones',label:'Importaciones'},{key:'archivos',label:'Archivos originales'},{key:'nueva-carga',label:'Nueva carga'}]},
- {label:'Fuentes y clasificación',items:[{key:'fuentes',label:'Acreditaciones'},{key:'subcoberturas',label:'Subcoberturas'},{key:'produccion',label:'Producción SUSALUD'},{key:'catalogos',label:'Catálogos maestros'},{key:'grupos',label:'Constructor de grupos'}]},
- {label:'Control',items:[{key:'auditoria',label:'Auditoría'},{key:'almacenamiento',label:'Almacenamiento'}]}];
+ {label:'Gestión',items:[{key:'resumen',label:'Resumen'},{key:'importaciones',label:'Importaciones y archivos'},{key:'nueva-carga',label:'Nueva carga'}]},
+ {label:'Fuentes y clasificación',items:[{key:'fuentes',label:'Acreditaciones'},{key:'subcoberturas',label:'Subcoberturas'},{key:'produccion',label:'Producción SUSALUD'},{key:'catalogos',label:'Catálogos maestros'},{key:'grupos',label:'Constructor de grupos'},{key:'bcrp',label:'Series BCRP'}]},
+ {label:'Control',items:[{key:'auditoria',label:'Auditoría'}]}];
  dcHref(key:string){return '/centro-datos'+(key==='resumen'?'':'?pestana='+key);}
- dcActive(key:string){return (this.url.params().get('pestana')||'resumen')===key;}
+ dcActive(key:string){const k=this.url.params().get('pestana')||'resumen';return ({archivos:'importaciones',almacenamiento:'resumen'} as Record<string,string>)[k]===key||k===key;}
  followDc(e:MouseEvent,key:string){this.url.follow(e,this.dcHref(key));}
  toggleNav(){if(this.mobile())this.mobileOpen.update(x=>!x);else this.desktopOpen.update(x=>!x);}
  async ngOnInit(){try{this.user.set(await firstValueFrom(this.http.get<User>('/api/auth/me')));this.syncPage();}catch{}finally{this.loading.set(false);}}
