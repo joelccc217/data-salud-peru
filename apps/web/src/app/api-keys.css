@@ -1,1 +1,3 @@
 .keys-config{margin:0;padding:12px;overflow:auto;border:1px solid var(--mat-sys-outline-variant);border-radius:var(--mat-sys-corner-small);background:var(--mat-sys-surface-container);font-size:14px}
+.keys-hook{grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr))}
+.keys-row{grid-column:1/-1;flex-wrap:wrap;gap:12px}
