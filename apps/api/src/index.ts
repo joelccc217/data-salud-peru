@@ -14,27 +14,16 @@ import {macroRoutes,scheduleMacro} from './bcrp.js';
 import cookie from '@fastify/cookie';
 import rateLimit from '@fastify/rate-limit';
 import pg from 'pg';
-import {randomBytes, scrypt, timingSafeEqual, createHash} from 'node:crypto';
-import {promisify} from 'node:util';
+import {randomBytes, createHash} from 'node:crypto';
+import {hashPassword as hash,verifyPassword as verify,PASSWORD_MIN} from './passwords.js';
+import {userRoutes} from './users-routes.js';
 import {readFile,readdir} from 'node:fs/promises';
 
-const derive = promisify(scrypt);
 const db = new pg.Pool({connectionString: process.env.DATABASE_URL, max: 10});
 const app = Fastify({logger:true, bodyLimit:16384, trustProxy:false});
 const cookieName='dsp_session';
 const secure=process.env.COOKIE_SECURE !== 'false';
 const digest=(s:string)=>createHash('sha256').update(s).digest('hex');
-async function hash(password:string) {
- const salt=randomBytes(16).toString('hex');
- const key=await derive(password,salt,64) as Buffer;
- return salt+':'+key.toString('hex');
-}
-async function verify(password:string, stored:string) {
- const [salt,key]=stored.split(':');
- const actual=await derive(password,salt,64) as Buffer;
- const expected=Buffer.from(key,'hex');
- return actual.length===expected.length && timingSafeEqual(actual,expected);
-}
 async function migrate() {
  const c=await db.connect();
  try {
@@ -72,12 +61,13 @@ app.addHook('onRequest',async(req,reply)=>{
 });
 const dummy=await hash(randomBytes(32).toString('hex'));
 app.get('/api/health',async()=>{await db.query('SELECT 1');return {status:'ok'};});
-app.post<{Body:{email:string,password:string}}>('/api/auth/login',{
+/** Ingreso con DNI (8 dígitos) o correo electrónico en el mismo campo. */
+app.post<{Body:{usuario?:string,email?:string,password:string}}>('/api/auth/login',{
  config:{rateLimit:{max:8,timeWindow:'1 minute'}},
- schema:{body:{type:'object',required:['email','password'],additionalProperties:false,properties:{email:{type:'string',minLength:3,maxLength:254},password:{type:'string',minLength:1,maxLength:256}}}}
+ schema:{body:{type:'object',required:['password'],additionalProperties:false,properties:{usuario:{type:'string',minLength:3,maxLength:254},email:{type:'string',minLength:3,maxLength:254},password:{type:'string',minLength:1,maxLength:256}}}}
 },async(req,reply)=>{
- const {email,password}=req.body;
- const {rows}=await db.query('SELECT id,email,password_hash,role,active FROM users WHERE email=$1',[email.trim().toLowerCase()]);
+ const login=(req.body.usuario??req.body.email??'').trim().toLowerCase(),{password}=req.body;
+ const {rows}=await db.query(`SELECT id,email,dni,full_name,password_hash,role,active,must_change_password FROM users WHERE ${/^\d{8}$/.test(login)?'dni':'email'}=$1`,[login]);
  const u=rows[0];
  const valid=await verify(password,u?.password_hash??dummy);
  if(!u || !u.active || !valid) return reply.code(401).send({message:'Credenciales incorrectas'});
@@ -87,18 +77,40 @@ app.post<{Body:{email:string,password:string}}>('/api/auth/login',{
  await c.query('BEGIN');
  if(req.cookies[cookieName]) await c.query('DELETE FROM sessions WHERE token_hash=$1',[digest(req.cookies[cookieName])]);
  await c.query("INSERT INTO sessions(token_hash,user_id,expires_at) VALUES($1,$2,now()+interval '12 hours')",[digest(token),u.id]);
+ await c.query('UPDATE users SET last_login_at=now() WHERE id=$1',[u.id]);
  await c.query("INSERT INTO audit_logs(user_id,action) VALUES($1,'login')",[u.id]);
  await c.query('COMMIT');
  }catch(e){await c.query('ROLLBACK');throw e;}finally{c.release();}
  reply.setCookie(cookieName,token,{path:'/',httpOnly:true,secure,sameSite:'strict',maxAge:43200});
- return {id:u.id,email:u.email,role:u.role};
+ return {id:u.id,email:u.email,dni:u.dni,full_name:u.full_name,role:u.role,must_change_password:u.must_change_password};
 });
+const me='SELECT u.id,u.email,u.dni,u.full_name,u.role,u.must_change_password FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=$1 AND s.expires_at>now() AND u.active';
 app.get('/api/auth/me',async(req,reply)=>{
  const token=req.cookies[cookieName];
  if(!token)return reply.code(401).send({message:'Sesión no válida'});
- const {rows}=await db.query('SELECT u.id,u.email,u.role FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=$1 AND s.expires_at>now() AND u.active',[digest(token)]);
+ const {rows}=await db.query(me,[digest(token)]);
  if(!rows[0])return reply.code(401).send({message:'Sesión no válida'});
  return rows[0];
+});
+/** Cambio de contraseña propio; obligatorio tras recibir una contraseña temporal. Cierra las demás sesiones. */
+app.post<{Body:{actual:string,nueva:string}}>('/api/auth/password',{
+ config:{rateLimit:{max:8,timeWindow:'1 minute'}},
+ schema:{body:{type:'object',required:['actual','nueva'],additionalProperties:false,properties:{actual:{type:'string',minLength:1,maxLength:256},nueva:{type:'string',minLength:PASSWORD_MIN,maxLength:256}}}}
+},async(req,reply)=>{
+ const token=req.cookies[cookieName];
+ const {rows}=token?await db.query('SELECT u.id,u.password_hash FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=$1 AND s.expires_at>now() AND u.active',[digest(token)]):{rows:[]};
+ const u=rows[0];if(!u)return reply.code(401).send({message:'Sesión no válida'});
+ if(!await verify(req.body.actual,u.password_hash))return reply.code(400).send({message:'La contraseña actual no es correcta'});
+ if(req.body.actual===req.body.nueva)return reply.code(400).send({message:'La nueva contraseña debe ser distinta de la actual'});
+ const c=await db.connect();
+ try{
+  await c.query('BEGIN');
+  await c.query('UPDATE users SET password_hash=$2,must_change_password=false WHERE id=$1',[u.id,await hash(req.body.nueva)]);
+  await c.query('DELETE FROM sessions WHERE user_id=$1 AND token_hash<>$2',[u.id,digest(token!)]);
+  await c.query("INSERT INTO audit_logs(user_id,action) VALUES($1,'password_change')",[u.id]);
+  await c.query('COMMIT');
+ }catch(e){await c.query('ROLLBACK');throw e;}finally{c.release();}
+ return (await db.query(me,[digest(token!)])).rows[0];
 });
 app.post('/api/auth/logout',async(req,reply)=>{
  const token=req.cookies[cookieName];
@@ -119,6 +131,7 @@ indicatorRoutes(app,db);
 macroRoutes(app,db);
 masterCatalogRoutes(app,db);
 fieldRoutes(app,db);
+userRoutes(app,db);
 morbidityRoutes(app,db);
 await app.listen({host:'0.0.0.0',port:3000});
 scheduleMacro(db,app.log);

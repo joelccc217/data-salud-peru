@@ -5,8 +5,9 @@ export type Actor={id:string;email:string;role:string};
 export async function dataAuth(db:pg.Pool,req:FastifyRequest,reply:FastifyReply,admin=false):Promise<Actor|undefined>{
  const token=req.cookies.dsp_session;
  if(!token){reply.code(401).send({message:'Sesión requerida'});return;}
- const {rows}=await db.query('SELECT u.id,u.email,u.role FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=$1 AND s.expires_at>now() AND u.active',[sha(token)]);
+ const {rows}=await db.query('SELECT u.id,coalesce(u.email,u.dni) AS email,u.role,u.must_change_password FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=$1 AND s.expires_at>now() AND u.active',[sha(token)]);
  const u=rows[0];if(!u){reply.code(401).send({message:'Sesión requerida'});return;}
+ if(u.must_change_password){reply.code(403).send({message:'Debes cambiar tu contraseña temporal antes de continuar'});return;}
  if(admin&&u.role!=='admin'){reply.code(403).send({message:'Solo administradores'});return;}return u;
 }
 export const validId=(s:string)=>/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(s);

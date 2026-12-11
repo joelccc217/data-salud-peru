@@ -1,0 +1,32 @@
+<div class="market-content">
+<div class="market-header"><div><h2>Usuarios</h2><p>Crea accesos con el DNI. Cada usuario recibe una contraseña temporal y la cambia en su primer ingreso.</p></div></div>
+@if(error()){<app-error-notice [message]="error()" [busy]="busy()" (retry)="load()"/>}
+<mat-card appearance="outlined"><mat-card-content class="market-content">
+<div class="market-pane-head"><h3>Nuevo usuario</h3></div>
+<form class="users-form" (ngSubmit)="create(f)" #f="ngForm">
+<mat-form-field appearance="outline"><mat-label>DNI</mat-label><input matInput name="dni" inputmode="numeric" autocomplete="off" [value]="form.dni" (input)="onlyDigits($any($event.target))" required>
+<mat-hint>{{form.dni.length}}/8 dígitos</mat-hint>@if(form.dni.length===8&&!dniValid()){<mat-error>DNI no válido</mat-error>}</mat-form-field>
+<mat-form-field appearance="outline"><mat-label>Nombres y apellidos</mat-label><input matInput name="full_name" autocomplete="off" [(ngModel)]="form.full_name" required minlength="2" maxlength="120"></mat-form-field>
+<mat-form-field appearance="outline"><mat-label>Correo (opcional)</mat-label><input matInput name="email" type="email" autocomplete="off" [(ngModel)]="form.email" maxlength="254"></mat-form-field>
+<mat-form-field appearance="outline"><mat-label>Rol</mat-label><mat-select name="role" [(ngModel)]="form.role"><mat-option value="user">Usuario (consulta)</mat-option><mat-option value="admin">Administrador</mat-option></mat-select></mat-form-field>
+<button mat-flat-button type="submit" [disabled]="saving()||!dniValid()||form.full_name.trim().length<2"><mat-icon>person_add</mat-icon>{{saving()?'Creando...':'Crear usuario'}}</button>
+</form>
+@if(issued();as i){<div class="users-issued" role="status">
+<span>Acceso de <strong>{{i.name}}</strong>: usuario <code>{{i.login}}</code> · contraseña temporal <code>{{i.password}}</code></span>
+<button mat-stroked-button type="button" (click)="copy('Usuario: '+i.login+'\nContraseña temporal: '+i.password)"><mat-icon>content_copy</mat-icon>Copiar</button>
+<small>Entrégala por un canal privado: no se volverá a mostrar.</small></div>}
+@if(notice()){<p class="market-note" role="status">{{notice()}}</p>}
+</mat-card-content></mat-card>
+<mat-card appearance="outlined"><mat-card-content class="market-content">
+<div class="market-pane-head"><h3>Usuarios registrados</h3><mat-form-field appearance="outline" subscriptSizing="dynamic"><mat-label>Buscar DNI, nombre o correo</mat-label><input matInput [(ngModel)]="query" maxlength="120"></mat-form-field></div>
+<div class="users-table-wrap" [attr.aria-busy]="busy()"><table class="home-table">
+<thead><tr><th>DNI</th><th>Nombre</th><th>Correo</th><th>Rol</th><th>Último ingreso</th><th>Activo</th><th>Acciones</th></tr></thead>
+<tbody>@for(u of visible();track u.id){<tr [class.users-muted]="!u.active">
+<td>{{u.dni??'—'}}</td><td>{{u.full_name??'—'}}@if(u.must_change_password){<br><small class="users-muted">Contraseña temporal pendiente</small>}</td><td>{{u.email??'—'}}</td>
+<td><mat-form-field appearance="outline" subscriptSizing="dynamic"><mat-select [value]="u.role" (selectionChange)="update(u,{role:$event.value})" [attr.aria-label]="'Rol de '+(u.full_name??u.dni)"><mat-option value="user">Usuario</mat-option><mat-option value="admin">Administrador</mat-option></mat-select></mat-form-field></td>
+<td>{{when(u.last_login_at)}}</td>
+<td><mat-slide-toggle [checked]="u.active" (change)="update(u,{active:$event.checked})" [attr.aria-label]="(u.active?'Desactivar ':'Activar ')+(u.full_name??u.dni)"></mat-slide-toggle></td>
+<td><div class="users-actions"><button mat-button type="button" (click)="reset(u)" [disabled]="!u.active"><mat-icon>key</mat-icon>Nueva contraseña</button></div></td>
+</tr>}@empty{<tr><td colspan="7">@if(busy()){Cargando...}@else{Sin usuarios que coincidan.}</td></tr>}</tbody></table></div>
+</mat-card-content></mat-card>
+</div>
