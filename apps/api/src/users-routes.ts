@@ -36,9 +36,9 @@ export function userRoutes(app:FastifyInstance,db:pg.Pool){
   return reply.code(201).send({user:rows[0],temporaryPassword:password});
  });
 
- app.patch<{Params:{id:string},Body:{full_name?:string,email?:string|null,role?:'admin'|'user',active?:boolean}}>('/api/admin/users/:id',{
+ app.patch<{Params:{id:string},Body:{dni?:string,full_name?:string,email?:string|null,role?:'admin'|'user',active?:boolean}}>('/api/admin/users/:id',{
   schema:{body:{type:'object',additionalProperties:false,minProperties:1,properties:{
-   full_name:{type:'string',minLength:2,maxLength:120},email:{type:['string','null'],maxLength:254},
+   dni:{type:'string',minLength:1,maxLength:12},full_name:{type:'string',minLength:2,maxLength:120},email:{type:['string','null'],maxLength:254},
    role:{type:'string',enum:['admin','user']},active:{type:'boolean'}}}}
  },async(req,reply)=>{
   const u=await dataAuth(db,req,reply,true);if(!u)return;
@@ -46,18 +46,21 @@ export function userRoutes(app:FastifyInstance,db:pg.Pool){
   if(id===u.id&&(b.active===false||b.role==='user'))return reply.code(400).send({message:'No puedes quitarte el acceso de administrador a ti mismo'});
   const email=b.email===undefined?undefined:cleanEmail(b.email);
   if(email!==undefined&&!emailOk(email))return reply.code(400).send({message:'El correo no es válido'});
+  const dni=b.dni?.trim();
+  if(dni!==undefined&&!validDni(dni))return reply.code(400).send({message:'El DNI debe tener 8 dígitos'});
   const c=await db.connect();
   try{
    await c.query('BEGIN');
-   const cur=(await c.query('SELECT id,dni,email FROM users WHERE id=$1 FOR UPDATE',[id])).rows[0];
+   const cur=(await c.query('SELECT id,dni,email,role FROM users WHERE id=$1 FOR UPDATE',[id])).rows[0];
    if(!cur){await c.query('ROLLBACK');return reply.code(404).send({message:'Usuario no encontrado'});}
    if(email===null&&!cur.dni){await c.query('ROLLBACK');return reply.code(400).send({message:'Un usuario sin DNI necesita correo para ingresar'});}
+   if(dni&&(await c.query('SELECT 1 FROM users WHERE dni=$1 AND id<>$2',[dni,id])).rowCount){await c.query('ROLLBACK');return reply.code(409).send({message:`Ya existe un usuario con DNI ${dni}`});}
    if(email&&(await c.query('SELECT 1 FROM users WHERE email=$1 AND id<>$2',[email,id])).rowCount){await c.query('ROLLBACK');return reply.code(409).send({message:'Ese correo ya está registrado'});}
-   const {rows}=await c.query(`UPDATE users SET full_name=coalesce($2,full_name),email=CASE WHEN $3::boolean THEN $4 ELSE email END,role=coalesce($5,role),active=coalesce($6,active) WHERE id=$1 RETURNING ${columns}`,
-    [id,b.full_name?.trim().replace(/\s+/g,' ')??null,email!==undefined,email??null,b.role??null,b.active??null]);
-   // Al desactivar o cambiar el rol se cierran sus sesiones para que el cambio aplique de inmediato.
-   if(b.active===false||b.role)await c.query('DELETE FROM sessions WHERE user_id=$1',[id]);
-   await audit(c,u,'user_update',{target:cur.dni??cur.email,...b});
+   const {rows}=await c.query(`UPDATE users SET dni=coalesce($7,dni),full_name=coalesce($2,full_name),email=CASE WHEN $3::boolean THEN $4 ELSE email END,role=coalesce($5,role),active=coalesce($6,active) WHERE id=$1 RETURNING ${columns}`,
+    [id,b.full_name?.trim().replace(/\s+/g,' ')??null,email!==undefined,email??null,b.role??null,b.active??null,dni??null]);
+   // Al desactivar, cambiar el rol o el DNI (su usuario de ingreso) se cierran sus sesiones para que el cambio aplique de inmediato.
+   if(b.active===false||(b.role&&b.role!==cur.role)||(dni&&dni!==cur.dni))await c.query('DELETE FROM sessions WHERE user_id=$1',[id]);
+   await audit(c,u,'user_update',{target:cur.dni??cur.email,...b,...(dni&&dni!==cur.dni?{previous_dni:cur.dni}:{})});
    await c.query('COMMIT');
    return rows[0];
   }catch(e){await c.query('ROLLBACK');throw e;}finally{c.release();}

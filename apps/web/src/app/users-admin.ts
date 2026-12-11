@@ -23,8 +23,28 @@ export class UsersAdmin implements OnInit{
  /** Credencial recién generada: se muestra una sola vez para entregarla al usuario. */
  issued=signal<{login:string;name:string;password:string}|null>(null);
  query='';
+ /** Usuario en edición: reutiliza el formulario de alta. */
+ editing=signal<AdminUser|null>(null);
  ngOnInit(){void this.load();}
  dniValid(){return /^\d{8}$/.test(this.form.dni)&&this.form.dni!=='00000000';}
+ /** Una cuenta antigua solo con correo puede seguir sin DNI al editarla. */
+ dniOk(){return this.dniValid()||(!!this.editing()&&!this.editing()!.dni&&this.form.dni==='');}
+ edit(u:AdminUser){this.editing.set(u);this.issued.set(null);this.error.set('');this.notice.set('');
+  this.form={dni:u.dni??'',full_name:u.full_name??'',email:u.email??'',role:u.role};
+  document.querySelector('app-users-admin form')?.scrollIntoView({behavior:'smooth',block:'center'});}
+ cancelEdit(f:NgForm){this.editing.set(null);this.form={dni:'',full_name:'',email:'',role:'user'};f.resetForm(this.form);}
+ submit(f:NgForm){return this.editing()?this.saveEdit(f):this.create(f);}
+ async saveEdit(f:NgForm){const u=this.editing();if(!u||this.saving()||!this.dniOk())return;this.saving.set(true);this.error.set('');this.notice.set('');
+  // Solo se envía lo que cambió.
+  const patch:Record<string,unknown>={},email=this.form.email.trim().toLowerCase()||null,name=this.form.full_name.trim().replace(/\s+/g,' ');
+  if(this.form.dni&&this.form.dni!==u.dni)patch['dni']=this.form.dni;
+  if(name!==(u.full_name??''))patch['full_name']=name;
+  if(email!==u.email)patch['email']=email;
+  if(this.form.role!==u.role)patch['role']=this.form.role;
+  if(!Object.keys(patch).length){this.cancelEdit(f);return this.saving.set(false);}
+  try{const r=await firstValueFrom(this.http.patch<AdminUser>('/api/admin/users/'+u.id,patch));this.users.update(l=>l.map(x=>x.id===r.id?r:x));
+   this.notice.set(`Datos de ${r.full_name??r.dni??r.email} actualizados.`);this.cancelEdit(f);}
+  catch(e:any){this.error.set(e.error?.message??'No se pudo actualizar el usuario.');}finally{this.saving.set(false);}}
  /** Solo dígitos: se limpia el propio campo para que lo tecleado y lo validado coincidan. */
  onlyDigits(el:HTMLInputElement){el.value=el.value.replace(/\D/g,'').slice(0,8);this.form.dni=el.value;}
  when(ts:string|null){return ts?lima.format(new Date(ts)).replace(/\//g,'-').replace(',',''):'Nunca';}
