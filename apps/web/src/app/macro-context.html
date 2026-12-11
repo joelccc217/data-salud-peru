@@ -1,0 +1,26 @@
+<mat-card appearance="outlined"><mat-card-content class="market-content">
+<div class="market-pane-head"><h3>Contexto económico</h3><small>BCRP · nacional@if(updated){ · actualizado {{updated}}}</small></div>
+@if(error){<app-error-notice [message]="error" [busy]="busy" (retry)="load()"/>}
+@if(notice){<p class="market-note" role="status">{{notice}}</p>}
+@if(!tiles.length&&!busy&&!error){<p role="status">No hay series del BCRP configuradas.</p>}
+<div class="prod-kpis" [attr.aria-busy]="busy">
+@for(t of tiles;track t.code){<div class="prod-kpi macro-kpi">
+<small [title]="t.bcrp_name??t.code">{{t.label}} · {{t.unit}}</small>
+@if(t.current;as c){<strong>{{c.value|number:'1.0-2'}}</strong>
+<small>{{month(c.period)}}@if(t.lagged){ · último publicado}@if(t.yoy!==null){ · {{t.yoy>0?'+':''}}{{t.yoy|number:'1.1-1'}} {{t.yoyLabel}}}</small>}
+@else{<strong>—</strong><small>@if(t.last_error){Error: {{t.last_error}}}@else if(!t.last_fetch_at){Pendiente de primera descarga}@else{Sin dato hasta {{month(to())}}}</small>}
+@if(t.inRange.length>1){<div echarts class="macro-spark" [options]="t.chart" role="img" [attr.aria-label]="t.label+' por mes en el rango; la tabla de valores está debajo'"></div>
+<details><summary>Ver valores</summary><table class="home-table"><thead><tr><th>Mes</th><th class="number">{{t.unit}}</th></tr></thead>
+<tbody>@for(v of t.inRange;track v.period){<tr><td>{{month(v.period)}}</td><td class="number">{{v.value|number:'1.0-2'}}</td></tr>}</tbody></table></details>}
+@if(admin){<button mat-button type="button" (click)="remove(t.code)" [disabled]="busy" [attr.aria-label]="'Quitar '+t.label">Quitar</button>}
+</div>}
+</div>
+@if(admin){<div class="market-controls">
+<button mat-stroked-button type="button" (click)="sync()" [disabled]="busy"><mat-icon>sync</mat-icon>Actualizar desde BCRP</button>
+<mat-form-field appearance="outline" subscriptSizing="dynamic"><mat-label>Código BCRP</mat-label><input matInput [(ngModel)]="add.code" maxlength="12" placeholder="PN01270PM"></mat-form-field>
+<mat-form-field appearance="outline" subscriptSizing="dynamic"><mat-label>Nombre</mat-label><input matInput [(ngModel)]="add.label" maxlength="80"></mat-form-field>
+<mat-form-field appearance="outline" subscriptSizing="dynamic"><mat-label>Unidad</mat-label><input matInput [(ngModel)]="add.unit" maxlength="40" placeholder="índice, %, S/"></mat-form-field>
+<button mat-flat-button type="button" (click)="addSeries()" [disabled]="adding||!add.code||add.label.length<2||!add.unit">Agregar serie</button>
+</div>}
+<p class="market-note">Series mensuales del BCRP (BCRPData). El valor es el del último mes del rango o, si el BCRP aún no lo publica, el último disponible. Se actualizan solas cada semana.</p>
+</mat-card-content></mat-card>
