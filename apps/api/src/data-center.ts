@@ -2,8 +2,22 @@ import type {FastifyInstance,FastifyRequest,FastifyReply} from 'fastify';
 import type pg from 'pg';
 import {sha,kinds} from './accreditation-parser.js';
 export type Actor={id:string;email:string;role:string};
+/**
+ * Clave de API de solo lectura (Authorization: Bearer dsp_...). Actúa como usuario de consulta en nombre de quien la creó,
+ * solo en lecturas GET; deja de valer si se revoca o si su creador se desactiva o deja de ser administrador.
+ */
+export async function apiKeyActor(db:pg.Pool,req:FastifyRequest):Promise<Actor|undefined>{
+ const m=/^Bearer (dsp_[A-Za-z0-9_-]{20,100})$/.exec(req.headers.authorization??'');if(!m)return;
+ const {rows}=await db.query(`UPDATE api_keys k SET last_used_at=CASE WHEN k.last_used_at IS NULL OR k.last_used_at<now()-interval '1 minute' THEN now() ELSE k.last_used_at END
+  FROM users u WHERE k.key_hash=$1 AND k.revoked_at IS NULL AND u.id=k.created_by AND u.active AND u.role='admin'
+  RETURNING u.id,'api:'||k.name AS email`,[sha(m[1])]);
+ return rows[0]?{...rows[0],role:'user'}:undefined;
+}
 export async function dataAuth(db:pg.Pool,req:FastifyRequest,reply:FastifyReply,admin=false):Promise<Actor|undefined>{
  const token=req.cookies.dsp_session;
+ if(!token&&req.headers.authorization&&req.method==='GET'&&!admin){
+  const k=await apiKeyActor(db,req);if(!k)reply.code(401).send({message:'Clave de API no válida'});return k;
+ }
  if(!token){reply.code(401).send({message:'Sesión requerida'});return;}
  const {rows}=await db.query('SELECT u.id,coalesce(u.email,u.dni) AS email,u.role,u.must_change_password FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=$1 AND s.expires_at>now() AND u.active',[sha(token)]);
  const u=rows[0];if(!u){reply.code(401).send({message:'Sesión requerida'});return;}
