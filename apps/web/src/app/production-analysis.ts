@@ -39,6 +39,8 @@ export const services:{kind:Kind;label:string;unit:string;view:'demo'|'dx'|'hosp
  {kind:'D2',label:'Hospitalización · diagnósticos',unit:'egresos',view:'dx'},
  {kind:'E',label:'Partos',unit:'partos',view:'births'},
  {kind:'G',label:'Procedimientos',unit:'procedimientos',view:'proc'}];
+/** Servicio de producción ↔ unidad de negocio de Mercado (business-market.ts). */
+export const marketUnits:Partial<Record<Kind,string>>={B1:'Consulta externa',B2:'Consulta externa',C1:'Emergencia',C2:'Emergencia',D1:'Hospitalización',D2:'Hospitalización',E:'Maternidad',G:'Procedimientos'};
 export const ageGroups=['<1','1–4','5–9','10–14','15–19','20–24','25–29','30–34','35–39','40–44','45–49','50–54','55–59','60–64','65+'];
 const statusLabel:Record<Status,string>={reporto:'Con dato',NE_0001:'NE_0001',NE_0002:'NE_0002'};
 
@@ -93,7 +95,7 @@ export class ProductionAnalysis implements OnInit,OnDestroy{
    const sector=q.get('sector')??(g.sector===null?null:g.sector||'todos');if(sector)this.sector=sector==='todos'?'':sector;
    this.loaded=services.map(s=>s.kind).filter(k=>imports.some(i=>i.kind===k));
    const kind=q.get('servicio');this.kind=this.loaded.includes(kind as Kind)?kind as Kind:this.loaded[0]??'B1';
-   this.crossCols=['name','categoria',...this.loaded,...(this.loaded.includes('D1')?['camas']:[]),...(this.loaded.includes('E')?['cesarea']:[]),'acreditaciones'];
+   this.crossCols=['name','categoria',...this.loaded,...(this.loaded.includes('D1')?['camas']:[]),...(this.loaded.includes('E')?['cesarea']:[]),'acreditaciones',...(this.loaded.includes('B1')?['ratio']:[])];
    if(this.region)await this.load(q.get('ipress')??'');
   }catch(e:any){if(this.alive)this.error=e.error?.message??'No se pudo consultar la producción cargada.';}
   finally{if(!this.region)this.busy=false;}
@@ -103,6 +105,12 @@ export class ProductionAnalysis implements OnInit,OnDestroy{
  /** Ficha de la IPRESS con los filtros vigentes; clic normal navega dentro de la app. */
  ficha(code:string){return this.filters.ipressHref(code)+'&servicio='+this.kind;}
  follow(e:MouseEvent,href:string){this.url.follow(e,href);}
+ /** Consultas externas (B1) por acreditación de la misma IPRESS en el rango; solo si ambas cifras existen. */
+ ratio(c:Cross){const v=c.values?.B1,a=Number(c.acreditaciones);return v!=null&&a>0?Number(v)/a:null;}
+ morbidityHref(dx:string){return '/morbilidad?'+this.filters.query({dx,fin:null});}
+ /** Unidad de negocio de Mercado equivalente al servicio elegido (acreditaciones de esa unidad). */
+ get marketUnit(){return marketUnits[this.kind]??'';}
+ marketHref(){return '/mercado?'+this.filters.query({unidad:this.marketUnit});}
  ngOnDestroy(){this.alive=false;this.seq++;this.detailSeq++;}
  changeRange(){if(this.from&&this.to&&this.from>this.to)[this.from,this.to]=[this.to,this.from];void this.load();}
 

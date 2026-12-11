@@ -28,13 +28,15 @@ import {DataCenter} from './app/data-center';
 import {UrlState} from './app/url-state';
 import {GlobalFilters} from './app/filters';
 import {IpressProfile} from './app/ipress-profile';
+import {HomeSummary} from './app/home-summary';
 import {SessionEvents, sessionInterceptor} from './app/session';
+import {cacheInterceptor} from './app/http-cache';
 type Page='home'|'components'|'accreditations'|'production'|'data-center'|'field'|'morbidity'|'ipress';
 const routes:Record<Page,{path:string;title:string}>={home:{path:'/',title:'Inicio'},field:{path:'/campo',title:'Inteligencia de campo'},morbidity:{path:'/morbilidad',title:'Explorador de morbilidad'},accreditations:{path:'/mercado',title:'Mercado sanitario'},ipress:{path:'/ipress',title:'Ficha IPRESS'},production:{path:'/produccion',title:'Producción asistencial'},'data-center':{path:'/centro-datos',title:'Centro de datos'},components:{path:'/componentes',title:'Componentes'}};
-const filtered:Page[]=['accreditations','production','morbidity','ipress'];
+const filtered:Page[]=['home','accreditations','production','morbidity','ipress'];
 const pageFor=(path:string)=>(Object.keys(routes) as Page[]).find(p=>routes[p].path===path.replace(/\/+$/,'')||(p==='home'&&path==='/'));
 type User={id:string,email:string,role:string};
-@Component({selector:'app-root',standalone:true,imports:[FormsModule,MatButtonModule,MatCardModule,MatFormFieldModule,MatInputModule,MatToolbarModule,MatSidenavModule,MatListModule,MatIconModule,MatProgressSpinnerModule,MatMenuModule,Showcase,Market,ProductionAnalysis,DataCenter,FieldIntelligence,MorbidityExplorer,IpressProfile],templateUrl:'./app/app.html'})
+@Component({selector:'app-root',standalone:true,imports:[FormsModule,MatButtonModule,MatCardModule,MatFormFieldModule,MatInputModule,MatToolbarModule,MatSidenavModule,MatListModule,MatIconModule,MatProgressSpinnerModule,MatMenuModule,Showcase,Market,ProductionAnalysis,DataCenter,FieldIntelligence,MorbidityExplorer,IpressProfile,HomeSummary],templateUrl:'./app/app.html'})
 class App implements OnInit {
  user=signal<User|null>(null); loading=signal(true); busy=signal(false); error=signal(''); email=''; password='';
  showPassword=signal(false); togglePassword=(value:boolean)=>!value; page=signal<Page>('home'); mobileOpen=signal(false); desktopOpen=signal(true);
@@ -69,4 +71,4 @@ class App implements OnInit {
  async logout(){this.busy.set(true);this.error.set('');try{await firstValueFrom(this.http.post('/api/auth/logout',{}));this.user.set(null);this.navigate('home');}catch{this.error.set('No fue posible cerrar la sesión.');}finally{this.busy.set(false);}}
 }
 registerLocaleData(localeEsPe);
-bootstrapApplication(App,{providers:[provideHttpClient(withInterceptors([sessionInterceptor])),provideAnimationsAsync(),{provide:LOCALE_ID,useValue:'es-PE'}]});
+bootstrapApplication(App,{providers:[provideHttpClient(withInterceptors([sessionInterceptor,cacheInterceptor])),provideAnimationsAsync(),{provide:LOCALE_ID,useValue:'es-PE'}]});
