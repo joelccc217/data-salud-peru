@@ -1,5 +1,5 @@
 <section class="market-page">
-<header class="market-header"><div><h1>Resumen del mercado</h1><p>Indicadores clave de producción SUSALUD y acreditaciones. Cada cifra abre su detalle con los mismos filtros.</p></div></header>
+<header class="market-header"><div><h1>Resumen del mercado</h1><p>Producción SUSALUD y acreditaciones. Cada cifra abre su detalle con los mismos filtros.</p></div></header>
 @if(empty&&!busy){<p role="status">Aún no hay producción cargada. <a class="ipress-link" href="/centro-datos?pestana=produccion" (click)="follow($event,'/centro-datos?pestana=produccion')">Cárgala en Centro de datos → Producción SUSALUD</a> (requiere rol administrador).</p>}
 @if(regions.length){<div class="market-controls">
 <mat-form-field appearance="outline" subscriptSizing="dynamic"><mat-label>Región</mat-label><mat-select [(ngModel)]="region" (selectionChange)="changeRegion()">@for(r of regions;track r.code){<mat-option [value]="r.code">{{r.name}}</mat-option>}</mat-select></mat-form-field>
@@ -20,7 +20,6 @@
 <small>{{a.ipress|number}} IPRESS · todos los sectores</small><small>@if(a.months){{{a.months}} meses con reporte}@else{Sin acreditaciones mensuales en el rango}</small></a>}
 </div>
 
-<app-macro-context [from]="from" [to]="to"/>
 
 <div class="market-pair">
 <mat-card appearance="outlined"><mat-card-content class="market-content">
@@ -69,5 +68,7 @@
 <p class="market-note">Cada diagnóstico abre el Explorador de morbilidad con las IPRESS que lo atienden.</p>
 </mat-card-content></mat-card>
 </div>
+
+<app-macro-context [from]="from" [to]="to"/>
 </div>}
 </section>

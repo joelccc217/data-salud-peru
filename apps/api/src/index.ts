@@ -5,7 +5,6 @@ import {masterCatalogRoutes} from './master-catalog-routes.js';
 import {commercialRoutes} from './commercial-groups.js';
 import {businessRoutes} from './business-market.js';
 import {dataCenterRoutes} from './data-center.js';
-import {marketRoutes} from './market.js';
 import {accreditationRoutes} from './accreditation-routes.js';
 import {productionRoutes} from './production-routes.js';
 import {ipressRoutes} from './ipress-routes.js';
@@ -110,7 +109,6 @@ if(!process.env.DATABASE_URL || !process.env.PUBLIC_ORIGIN)throw new Error('DATA
 await migrate();
 accreditationRoutes(app,db);
 dataCenterRoutes(app,db);
-marketRoutes(app,db);
 businessRoutes(app,db);
 commercialRoutes(app,db);
 productionRoutes(app,db);

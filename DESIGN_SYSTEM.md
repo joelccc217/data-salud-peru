@@ -5,7 +5,7 @@ Angular Material 20, Material 3 con densidad -2, Roboto y Material Icons. Base p
 ## Visualización
 - Rankings: barra proporcional al primer valor bajo el nombre; el % exacto queda en su columna.
 - Matrices: mapa de calor con `color-mix` sobre `--mat-sys-primary` (máximo 35 %) para mantener el contraste del texto.
-- Series mensuales: barras ECharts; los meses sin reporte quedan vacíos y los botones de mes siguen disponibles para teclado. La sección Componentes disponible tras login es el catálogo de referencia; ejemplos ficticios.
+- Series mensuales: barras ECharts; los meses sin reporte quedan vacíos y los botones de mes siguen disponibles para teclado. Los patrones de referencia son las vistas reales (Inicio, Mercado, Producción).
 
 ## Responsive
 Base móvil: una columna, menú superpuesto; a partir de 600 px dos columnas; a partir de 960 px navegación lateral persistente; 1440 px tres columnas; 1920 px cuatro columnas. Las tablas analíticas ocupan todo el ancho disponible y desplazan horizontalmente solo su región. Login de ancho limitado. Validar también 2560 px.

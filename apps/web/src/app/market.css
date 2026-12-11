@@ -5,7 +5,7 @@
 .market-header,.market-pane-head,.market-focus-head{justify-content:space-between}
 .market-header h1{font-size:1.6rem;font-weight:500;margin:0}
 .market-header p,.market-note{font-size:.875rem;color:var(--mat-sys-on-surface-variant);margin:0}
-.market-controls,.market-date-controls{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:8px;align-items:center}
+.market-controls,.market-date-controls{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));gap:8px;align-items:center}
 .market-controls>* ,.market-date-controls>*{min-width:0}
 .market-period{font-size:.875rem}
 .market-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,135px),1fr));gap:8px 16px;padding:10px 0;border-block:1px solid var(--mat-sys-outline-variant)}
