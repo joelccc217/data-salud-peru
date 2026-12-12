@@ -1,71 +1,78 @@
+<ng-template #dataTable let-t><details class="viz-data"><summary>Ver datos</summary>
+<div class="market-scroll" tabindex="0" role="region" [attr.aria-label]="t.caption"><table class="viz-table"><caption class="cdk-visually-hidden">{{t.caption}}</caption>
+<thead><tr>@for(h of t.head;track $index){<th scope="col" [class.number]="$index>0">{{h}}</th>}</tr></thead>
+<tbody>@for(r of t.rows;track $index){<tr>@for(c of r;track $index){@if($first){<th scope="row">{{c}}</th>}@else{<td class="number">{{c}}</td>}}</tr>}</tbody></table></div></details></ng-template>
+
 <mat-card appearance="outlined" class="hosp-evo" [class.is-refreshing]="busy&&!!data" [attr.aria-busy]="busy"><mat-card-content class="market-content">
-<div class="market-pane-head"><h3>Evolución hospitalaria</h3>
-<small>@if(data){Servicios (D1): {{d1Months.length}} @if(d1Months.length===1){mes}@else{meses}@if(d1Months.length){ ({{month(d1Months[0])}} – {{month(d1Months.at(-1)!)}})} · Diagnósticos (D2): {{d2Months.length}} @if(d2Months.length===1){mes}@else{meses}@if(d2Months.length){ ({{month(d2Months[0])}} – {{month(d2Months.at(-1)!)}})}}</small></div>
-@if(busy){<mat-progress-bar mode="indeterminate" aria-label="Calculando evolución hospitalaria"/>}
+<header class="viz-head"><h2>Negocio hospitalario privado · {{regionName}}</h2>
+<p>¿Cuánto puede facturar una clínica privada, cuántas camas necesita y en cuánto tiempo recupera la inversión? @if(data){Egresos por diagnóstico (D2): @if(d2Months.length){{{month(d2Months[0])}} – {{month(d2Months.at(-1)!)}}}@else{sin archivo}. Camas (D1): @if(d1Months.length){{{month(d1Months[0])}} – {{month(d1Months.at(-1)!)}}}@else{sin archivo}. Fuente: SUSALUD.}</p></header>
+
+@if(data){<div class="viz-filters" role="group" aria-label="Filtros">
+<mat-form-field appearance="outline" subscriptSizing="dynamic"><mat-label>Provincia</mat-label><mat-select [(ngModel)]="filters.provincia" (selectionChange)="setFilter()"><mat-option value="">Todas</mat-option>@for(o of data.options.provincias;track o){<mat-option [value]="o">{{o}}</mat-option>}</mat-select></mat-form-field>
+<mat-form-field appearance="outline" subscriptSizing="dynamic"><mat-label>Sector que atiende</mat-label><mat-select [(ngModel)]="filters.sector" (selectionChange)="setFilter()"><mat-option value="">Todos</mat-option>@for(o of sectors;track o.key){<mat-option [value]="o.key">{{o.label}}</mat-option>}</mat-select></mat-form-field>
+<mat-form-field appearance="outline" subscriptSizing="dynamic"><mat-label>Categoría de IPRESS</mat-label><mat-select [(ngModel)]="filters.categoria" (selectionChange)="setFilter()"><mat-option value="">Todas</mat-option>@for(o of data.options.categorias;track o){<mat-option [value]="o">{{o}}</mat-option>}</mat-select></mat-form-field>
+<mat-form-field appearance="outline" subscriptSizing="dynamic"><mat-label>Servicio (camas)</mat-label><mat-select [(ngModel)]="filters.servicio" (selectionChange)="setFilter()"><mat-option value="">Todos</mat-option>@for(o of data.options.servicios;track o.code){<mat-option [value]="o.code">{{title(o.name)}}</mat-option>}</mat-select></mat-form-field>
+@if(activeFilters){<button mat-button type="button" (click)="clearFilters()"><mat-icon>filter_alt_off</mat-icon>Quitar filtros ({{activeFilters}})</button>}
+</div>}
+@if(busy){<mat-progress-bar mode="indeterminate" aria-label="Calculando"/>}
 @if(error){<app-error-notice [message]="error" [busy]="busy" (retry)="load()"/>}
 @if(data){
-@if(!hasMine){<p class="market-note">Sin Mi IPRESS configurada: se compara el sector privado con el público.</p>}
-@if(mineMissing.D1.length||mineMissing.D2.length){<p class="market-note">{{mineLabel}} sin reporte (NE_0001/NE_0002, sin dato) en @if(mineMissing.D1.length){servicios: {{mineMissing.D1.map(month).join(', ')}}}@if(mineMissing.D1.length&&mineMissing.D2.length){; }@if(mineMissing.D2.length){diagnósticos: {{mineMissing.D2.map(month).join(', ')}}}. Esos meses quedan como hueco.</p>}
-@if(insights.length){<ul class="hosp-insights" aria-label="Hallazgos">@for(i of insights;track i){<li>{{i}}</li>}</ul>}
+@if(findings.length){<section class="viz-findings" aria-label="Conclusiones"><h3>Lo que significa para tu clínica</h3><ul>@for(f of findings;track f){<li>{{f}}</li>}</ul></section>}
 
-@if(tiles.length){<section aria-labelledby="hosp-cap"><div class="market-pane-head"><h3 id="hosp-cap">Capacidad mes a mes</h3><small>@if(hasMine){{{mineLabel}} (línea llena) · otros privados (discontinua) · sector público (punteada)}@else{Privados · sector público (punteada)}</small></div>
-<div class="hosp-tiles">@for(t of tiles;track t.key){<div class="hosp-tile">
-<div class="hosp-tile-head"><span>{{t.label}}</span><span><strong>{{t.last===null?'—':fmt(t.last,t.digits)}}</strong>&nbsp;<small>{{t.unit}}</small></span>@if(t.delta!==null){<small>{{delta(t.delta,t.deltaUnit,t.digits)}} desde el primer mes</small>}</div>
-<div echarts class="hosp-spark" [options]="t.chart" role="img" [attr.aria-label]="t.label+' por mes; los valores están en la tabla Valores mensuales'"></div>
-<small class="prod-muted">{{t.note}}</small></div>}</div>
-<details class="hosp-details"><summary>Valores mensuales</summary>
-<div class="market-scroll" tabindex="0" role="region" aria-label="Valores mensuales de hospitalización"><table class="hosp-table">
-<thead><tr><th scope="col">Indicador</th>@for(m of d1Months;track m){<th scope="col" class="number">{{month(m)}}</th>}</tr></thead>
-<tbody>@for(r of monthRows;track r.label){<tr><th scope="row">{{r.label}}<small class="market-code">{{r.unit}}</small></th>@for(v of r.values;track $index){<td class="number" [class.prod-missing]="v===null">{{v===null?'sin dato':fmt(v,r.digits)}}</td>}</tr>}</tbody></table></div></details>
-</section>}
-@else{<p class="market-note">No hay archivo de hospitalización por servicios (D1) en el rango: cárgalo en Centro de datos para ver ocupación, estancia y rotación.</p>}
+<div class="viz-kpis-wrap"><div class="viz-kpis" role="list" aria-label="Indicadores financieros">@for(t of tiles;track t.label){<div class="viz-kpi" role="listitem" [class.viz-kpi-key]="t.key">
+<span class="viz-kpi-label">{{t.label}}</span><span class="viz-kpi-value"><strong>{{t.value}}</strong></span><small>{{t.sub}}</small></div>}</div></div>
 
-@if(ipressRows.length){<section aria-labelledby="hosp-map"><div class="market-pane-head"><h3 id="hosp-map">Mapa de eficiencia</h3><small>Ocupación frente a estancia media · tamaño = camas</small></div>
-<div echarts class="prod-chart" [options]="scatter" role="img" aria-label="Ocupación frente a estancia media por IPRESS; la tabla siguiente tiene los valores"></div>
-<p class="market-note">A la derecha de 85 %: saturada. Izquierda y abajo: capacidad ociosa con estancias cortas. Arriba: estancias más largas que la mediana privada.</p>
-<div class="market-scroll hosp-scroll" tabindex="0" role="region" aria-label="Eficiencia por IPRESS"><table mat-table [dataSource]="ipressRows">
-<ng-container matColumnDef="name"><th mat-header-cell *matHeaderCellDef>IPRESS</th><td mat-cell *matCellDef="let r">@if(r.group==='mine'){<span class="prod-mine">Mi IPRESS</span> }{{r.name}}<small class="market-code">{{r.code}}</small></td></ng-container>
-<ng-container matColumnDef="sector"><th mat-header-cell *matHeaderCellDef>Sector</th><td mat-cell *matCellDef="let r">{{r.sector}}</td></ng-container>
-<ng-container matColumnDef="camas"><th mat-header-cell *matHeaderCellDef class="number">Camas (prom.)</th><td mat-cell *matCellDef="let r" class="number">{{fmt(r.camas_prom,1)}}</td></ng-container>
-<ng-container matColumnDef="ocupacion"><th mat-header-cell *matHeaderCellDef class="number">% ocupación</th><td mat-cell *matCellDef="let r" class="number">{{pct(r.ocupacion)}}</td></ng-container>
-<ng-container matColumnDef="permanencia"><th mat-header-cell *matHeaderCellDef class="number">Estancia (días)</th><td mat-cell *matCellDef="let r" class="number">{{fmt(r.permanencia)}}</td></ng-container>
-<ng-container matColumnDef="rotacion"><th mat-header-cell *matHeaderCellDef class="number">Egresos por cama al mes</th><td mat-cell *matCellDef="let r" class="number">{{fmt(r.rotacion,2)}}</td></ng-container>
-<ng-container matColumnDef="egresos"><th mat-header-cell *matHeaderCellDef class="number">Egresos</th><td mat-cell *matCellDef="let r" class="number">{{fmt(r.egresos,0)}}</td></ng-container>
-<tr mat-header-row *matHeaderRowDef="ipressCols;sticky:true"></tr><tr mat-row *matRowDef="let row;columns:ipressCols" [class.prod-mine-row]="row.group==='mine'"></tr></table></div></section>}
+<section aria-labelledby="viz-sim" class="viz-sim"><h3 id="viz-sim" class="viz-section-title">1. ¿Cuánto puedo facturar con mis paquetes?</h3>
+<p class="viz-sub">Pacientes al mes del mercado (todos los sectores, con los filtros de arriba) × tu cuota × tu precio. Edita cualquier celda blanca: todo se recalcula al instante.</p>
+<div class="market-scroll viz-sim-table" tabindex="0" role="region" aria-label="Paquetes"><table class="viz-table">
+<thead><tr><th scope="col">Paquete · CIE-10</th><th scope="col" class="number">Mercado<br>pac./mes</th><th scope="col" class="number">Tendencia</th><th scope="col" class="number">Privados hoy<br>pac./mes</th><th scope="col" class="number">Precio (S/)</th><th scope="col" class="number">Tu cuota (%)</th><th scope="col" class="number">Tus pac.<br>al mes</th><th scope="col" class="number">Ingreso<br>al mes</th><th scope="col" class="number">Ingreso<br>al año</th><th scope="col"><span class="cdk-visually-hidden">Quitar</span></th></tr></thead>
+<tbody>@for(r of packRows;track r.id;let i=$index){<tr>
+<th scope="row">{{r.name}}<small class="market-code">{{r.codes.join(', ')}}</small></th>
+<td class="number">{{r.month===null?'sin archivo':nf(r.month)}}</td>
+<td class="number" [title]="windowText">{{r.change===null?'—':(r.change>0?'+':r.change<0?'−':'')+nf(r.change<0?-r.change:r.change)+' %'}}</td>
+<td class="number">{{r.priv===null?'—':nf(r.priv)}}</td>
+<td class="number"><input class="viz-input" type="number" min="0" step="100" [(ngModel)]="packages[i].price" (ngModelChange)="recalc()" [attr.aria-label]="'Precio de '+r.name+' en soles'"></td>
+<td class="number"><input class="viz-input viz-input-sm" type="number" min="0" max="100" step="1" [(ngModel)]="packages[i].share" (ngModelChange)="recalc()" [attr.aria-label]="'Tu cuota de '+r.name+' en %'"></td>
+<td class="number">{{r.patients===null?'—':nf(r.patients,1)}}</td><td class="number">{{r.revMonth===null?'—':money(r.revMonth)}}</td><td class="number"><strong>{{r.revYear===null?'—':money(r.revYear)}}</strong></td>
+<td><button mat-icon-button type="button" (click)="removePackage(r.id)" [attr.aria-label]="'Quitar '+r.name"><mat-icon>close</mat-icon></button></td></tr>}</tbody>
+@if(packRows.length){<tfoot><tr><th scope="row">Total</th><td class="number">{{nf(totals.month)}}</td><td></td><td class="number">{{nf(totals.priv)}}</td><td></td><td></td><td class="number">{{nf(totals.patients,1)}}</td><td class="number">{{money(totals.revMonth)}}</td><td class="number"><strong>{{money(totals.revYear)}}</strong></td><td></td></tr></tfoot>}
+</table></div>
+<div class="viz-assume" role="group" aria-label="Supuestos financieros"><span class="viz-assume-title">Tus supuestos</span>
+<label>Inversión por cama (S/)<input class="viz-input" type="number" min="0" step="10000" [(ngModel)]="assume.investment" (ngModelChange)="recalc()"></label>
+<label>Margen de utilidad (%)<input class="viz-input viz-input-sm" type="number" min="0" max="100" [(ngModel)]="assume.margin" (ngModelChange)="recalc()"></label>
+<label>Ocupación objetivo (%)<input class="viz-input viz-input-sm" type="number" min="1" max="100" [(ngModel)]="assume.occupancy" (ngModelChange)="recalc()"></label>
+<label>Tarifa de convenio por día-cama (S/)<input class="viz-input" type="number" min="0" step="50" [(ngModel)]="assume.dayRate" (ngModelChange)="recalc()"></label>
+<button mat-button type="button" (click)="resetPackages()"><mat-icon>restart_alt</mat-icon>Volver a los valores de ejemplo</button></div>
+<small class="prod-muted">Tendencia: {{windowText||'hacen falta al menos 2 meses'}}. Camas que necesitas = tus pacientes al mes × estancia media privada ÷ (30,4 días × ocupación objetivo). Precios, inversión, margen y tarifa son tus supuestos, no datos de SUSALUD; quedan guardados en este navegador.</small></section>
 
-@if(d2Months.length){<section aria-labelledby="hosp-chap"><div class="market-pane-head"><h3 id="hosp-chap">Diagnósticos por capítulo</h3><small>Egresos de la región, todos los sectores@if(windowText){ · variación {{windowText}}}</small></div>
-<div echarts class="prod-chart" [options]="chapterChart" role="img" aria-label="Egresos mensuales de los 6 capítulos CIE-10 principales; la tabla siguiente tiene los totales"></div>
-<div class="market-scroll hosp-scroll" tabindex="0" role="region" aria-label="Capítulos CIE-10"><table mat-table [dataSource]="chapterRows">
-<ng-container matColumnDef="name"><th mat-header-cell *matHeaderCellDef>Capítulo</th><td mat-cell *matCellDef="let r">{{r.name}}<small class="market-code">{{r.code}}</small></td></ng-container>
-<ng-container matColumnDef="total"><th mat-header-cell *matHeaderCellDef class="number">Egresos (rango)</th><td mat-cell *matCellDef="let r" class="number">{{fmt(r.total,0)}}</td></ng-container>
-<ng-container matColumnDef="change"><th mat-header-cell *matHeaderCellDef class="number">Variación región</th><td mat-cell *matCellDef="let r" class="number">{{r.change===null?'—':delta(r.change,'%',0)}}</td></ng-container>
-<ng-container matColumnDef="share"><th mat-header-cell *matHeaderCellDef class="number">Cuota {{mineLabel}} en privados</th><td mat-cell *matCellDef="let r" class="number">{{pct(r.share)}}</td></ng-container>
-<ng-container matColumnDef="shareDelta"><th mat-header-cell *matHeaderCellDef class="number">Cambio de cuota</th><td mat-cell *matCellDef="let r" class="number">{{r.shareDelta===null?'—':delta(r.shareDelta,'pp')}}</td></ng-container>
-<tr mat-header-row *matHeaderRowDef="hasMine?chapterCols:chapterCols.slice(0,3);sticky:true"></tr><tr mat-row *matRowDef="let row;columns:hasMine?chapterCols:chapterCols.slice(0,3)"></tr></table></div></section>
+@if(d2Months.length&&totals.revYear>0){<section class="viz-block" aria-labelledby="viz-cash"><h3 id="viz-cash" class="viz-section-title">2. ¿Cuánto entraría cada mes?</h3>
+<p class="viz-sub">Ingreso de tu escenario mes a mes con la demanda real de cada mes: muestra los meses fuertes y flojos para planificar caja y personal.</p>
+<div echarts class="viz-chart" [options]="cashChart" role="img" aria-label="Ingreso de tu escenario por mes; los valores están en Ver datos"></div>
+<ng-container *ngTemplateOutlet="dataTable;context:{$implicit:cashTable}"/></section>}
 
-<section aria-labelledby="hosp-dx"><div class="market-pane-head"><h3 id="hosp-dx">Diagnósticos</h3>
-<mat-button-toggle-group hideSingleSelectionIndicator [value]="dxMode" (change)="dxMode=$event.value" aria-label="Lista de diagnósticos">@if(hasMine){<mat-button-toggle value="oportunidad">Oportunidades</mat-button-toggle>}<mat-button-toggle value="crecen">Crecen</mat-button-toggle><mat-button-toggle value="caen">Caen</mat-button-toggle></mat-button-toggle-group></div>
-<div class="market-scroll hosp-scroll" tabindex="0" role="region" aria-label="Diagnósticos"><table mat-table [dataSource]="dxShown">
-<ng-container matColumnDef="code"><th mat-header-cell *matHeaderCellDef>CIE-10</th><td mat-cell *matCellDef="let r">{{r.code}}</td></ng-container>
-<ng-container matColumnDef="name"><th mat-header-cell *matHeaderCellDef>Diagnóstico</th><td mat-cell *matCellDef="let r">{{r.name}}</td></ng-container>
-<ng-container matColumnDef="total"><th mat-header-cell *matHeaderCellDef class="number">Egresos región (rango)</th><td mat-cell *matCellDef="let r" class="number">{{fmt(r.total,0)}}</td></ng-container>
-<ng-container matColumnDef="change"><th mat-header-cell *matHeaderCellDef class="number">Variación región</th><td mat-cell *matCellDef="let r" class="number">{{r.change===null?'—':delta(r.change,'%',0)}}</td></ng-container>
-<ng-container matColumnDef="share"><th mat-header-cell *matHeaderCellDef class="number">Cuota {{mineLabel}} en privados</th><td mat-cell *matCellDef="let r" class="number">{{pct(r.share)}}</td></ng-container>
-<ng-container matColumnDef="shareDelta"><th mat-header-cell *matHeaderCellDef class="number">Cambio de cuota</th><td mat-cell *matCellDef="let r" class="number">{{r.shareDelta===null?'—':delta(r.shareDelta,'pp')}}</td></ng-container>
-<tr mat-header-row *matHeaderRowDef="hasMine?dxCols:dxCols.slice(0,4);sticky:true"></tr><tr mat-row *matRowDef="let row;columns:hasMine?dxCols:dxCols.slice(0,4)"></tr>
-<tr *matNoDataRow><td [attr.colspan]="hasMine?6:4">@if(!windowText){Hacen falta al menos 2 meses de D2 para comparar.}@else{Ningún diagnóstico en esta lista.}</td></tr></table></div>
-<p class="market-note">@if(dxMode==='oportunidad'){Oportunidad = egresos privados recientes que {{mineLabel}} no capta, ponderados por la tendencia regional. }Variación: {{windowText||'sin ventanas comparables'}}@if(hasMine){, solo meses en que {{mineLabel}} reportó}. Los 300 diagnósticos con más egresos.</p></section>
+<div class="viz-grid">
+<section class="viz-block" aria-labelledby="viz-over"><h3 id="viz-over" class="viz-section-title">3. ¿Qué pacientes del sector público puedo atender con convenio?</h3>
+<p class="viz-sub">Camas que le faltan al sector público para operar al 85 % en {{overflow.month?month(overflow.month):'—'}}, por servicio, valoradas a tu tarifa de convenio por día-cama.</p>
+@if(overflowTable.rows.length){<div echarts class="viz-chart" [style.height.px]="overflowHeight" [options]="overflowChart" role="img" aria-label="Ingreso al mes por servicio si atiendes el desborde público; los valores están en Ver datos"></div>
+<ng-container *ngTemplateOutlet="dataTable;context:{$implicit:overflowTable}"/>
+<small class="prod-muted">Solo es ingreso si firmas convenio con el SIS, EsSalud u otra IAFAS para recibir a esos pacientes.</small>}
+@else{<p class="market-note">El sector público no tiene servicios por encima del 85 % de ocupación: no hay desborde que captar.</p>}</section>
 
-@if(ageRows.length){<section aria-labelledby="hosp-age"><div class="market-pane-head"><h3 id="hosp-age">Perfil por edad</h3><small>% de egresos · {{windowText}}</small></div>
-<div class="market-scroll" tabindex="0" role="region" aria-label="Perfil por edad"><table mat-table [dataSource]="ageRows">
-<ng-container matColumnDef="band"><th mat-header-cell *matHeaderCellDef>Edad</th><td mat-cell *matCellDef="let r">{{r.band}}</td></ng-container>
-<ng-container matColumnDef="prev"><th mat-header-cell *matHeaderCellDef class="number">Región antes</th><td mat-cell *matCellDef="let r" class="number">{{pct(r.prev)}}</td></ng-container>
-<ng-container matColumnDef="recent"><th mat-header-cell *matHeaderCellDef class="number">Región ahora</th><td mat-cell *matCellDef="let r" class="number">{{pct(r.recent)}}</td></ng-container>
-<ng-container matColumnDef="minePrev"><th mat-header-cell *matHeaderCellDef class="number">{{mineLabel}} antes</th><td mat-cell *matCellDef="let r" class="number">{{pct(r.minePrev)}}</td></ng-container>
-<ng-container matColumnDef="mineRecent"><th mat-header-cell *matHeaderCellDef class="number">{{mineLabel}} ahora</th><td mat-cell *matCellDef="let r" class="number">{{pct(r.mineRecent)}}</td></ng-container>
-<tr mat-header-row *matHeaderRowDef="hasMine?ageCols:ageCols.slice(0,3)"></tr><tr mat-row *matRowDef="let row;columns:hasMine?ageCols:ageCols.slice(0,3)"></tr></table></div></section>}
-}
-@else{<p class="market-note">No hay archivo de egresos por diagnóstico (D2) en el rango.</p>}
-<p class="market-note">D2 cuenta egresos por diagnóstico: no se suma ni se compara con los egresos de D1. Un mes sin archivo o con NE_0001/NE_0002 es un hueco, nunca cero. La ocupación puede superar 100 % porque así lo reportan las IPRESS.</p>
+<section class="viz-block" aria-labelledby="viz-place"><h3 id="viz-place" class="viz-section-title">4. ¿Dónde conviene la clínica?</h3>
+<p class="viz-sub">Por provincia: tus paquetes con tus cuotas y precios, más el desborde público valorado a tu tarifa, al año.</p>
+@if(placeTable.rows.length){<div echarts class="viz-chart" [style.height.px]="placeHeight" [options]="placeChart" role="img" aria-label="Ingreso posible al año por provincia; los valores están en Ver datos"></div>
+<ng-container *ngTemplateOutlet="dataTable;context:{$implicit:placeTable}"/>}
+@else{<p class="market-note">Sin datos por provincia para estos filtros.</p>}</section>
+</div>
+
+@if(candidates.length){<section class="viz-block" aria-labelledby="viz-cand"><h3 id="viz-cand" class="viz-section-title">5. ¿Qué otros paquetes podría vender?</h3>
+<p class="viz-sub">Diagnósticos con más egresos que aún no están en tus paquetes, valorados al precio promedio de tus paquetes ({{money(avgPrice())}}).</p>
+<div class="market-scroll" tabindex="0" role="region" aria-label="Diagnósticos candidatos"><table class="viz-table">
+<thead><tr><th scope="col">Diagnóstico</th><th scope="col" class="number">Valor del mercado al año</th><th scope="col" class="number">Mercado pac./mes</th><th scope="col" class="number">Tendencia</th><th scope="col"><span class="cdk-visually-hidden">Agregar</span></th></tr></thead>
+<tbody>@for(c of candidates;track c.code){<tr><th scope="row">{{c.name}}<small class="market-code">{{c.code}}</small></th><td class="number"><strong>{{money(c.value)}}</strong></td><td class="number">{{nf(c.month)}}</td>
+<td class="number">{{c.change===null?'—':(c.change>0?'+':c.change<0?'−':'')+nf(c.change<0?-c.change:c.change)+' %'}}</td>
+<td><button mat-button type="button" (click)="addPackage(c.code)"><mat-icon>add</mat-icon>Agregar</button></td></tr>}</tbody></table></div></section>}
+
+<p class="market-note">Mercado al mes = egresos por diagnóstico (D2) ÷ {{d2Months.length}} meses con archivo; al año = × 12. D2 cuenta un registro por diagnóstico: si un paciente tiene dos diagnósticos del mismo paquete puede contar dos veces. Un mes sin archivo o con NE_0001/NE_0002 no cuenta como cero. El desborde usa pacientes-día y camas que reportan las IPRESS (D1).</p>
 }
 </mat-card-content></mat-card>
