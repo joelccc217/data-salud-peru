@@ -26,6 +26,27 @@
 <div echarts class="viz-spark" [options]="t.spark" role="img" [attr.aria-label]="'Tendencia de '+t.label"></div>
 <small>{{t.foot}}</small></div>}</div></div>}
 
+<section aria-labelledby="viz-sim" class="viz-sim"><h3 id="viz-sim" class="viz-section-title">Simulador de paquetes: ¿cuánto puedo facturar?</h3>
+<p class="viz-sub">Pacientes al mes del mercado (todos los sectores, con los filtros de arriba) × tu cuota × precio del paquete. Edita precio y cuota: se recalcula al instante. Los precios son tuyos, no de SUSALUD.</p>
+@if(packRows.length&&d2Months.length){<div class="viz-sim-sum" role="list">
+<div role="listitem"><small>Mercado de estos paquetes</small><strong>{{nf(packTotals.month)}} pacientes al mes</strong><small>{{money(packTotals.marketValue)}} al año a tus precios · privados hoy: {{nf(packTotals.priv)}} al mes ({{money(packTotals.privValue)}})</small></div>
+<div role="listitem" class="viz-sim-me"><small>Tu escenario</small><strong>{{nf(packTotals.patients)}} pacientes al mes</strong><small>{{money(packTotals.revMonth)}} al mes · <b>{{money(packTotals.revYear)}} al año</b></small></div></div>}
+<div class="market-scroll viz-sim-table" tabindex="0" role="region" aria-label="Simulador de paquetes"><table class="viz-table">
+<thead><tr><th scope="col">Paquete · CIE-10</th><th scope="col" class="number">Mercado<br>pac./mes</th><th scope="col" class="number">Privados hoy<br>pac./mes</th><th scope="col" class="number">Precio (S/)</th><th scope="col" class="number">Tu cuota (%)</th><th scope="col" class="number">Tus pac.<br>al mes</th><th scope="col" class="number">Ingreso<br>al mes</th><th scope="col" class="number">Ingreso<br>al año</th><th scope="col"><span class="cdk-visually-hidden">Quitar</span></th></tr></thead>
+<tbody>@for(r of packRows;track r.id;let i=$index){<tr>
+<th scope="row">{{r.name}}<small class="market-code">{{r.codes.join(', ')}}</small></th>
+<td class="number">{{r.month===null?'sin archivo':nf(r.month)}}</td><td class="number">{{r.priv===null?'—':nf(r.priv)}}</td>
+<td class="number"><input class="viz-input" type="number" min="0" step="100" [(ngModel)]="packages[i].price" (ngModelChange)="changePackage()" [attr.aria-label]="'Precio de '+r.name+' en soles'"></td>
+<td class="number"><input class="viz-input viz-input-sm" type="number" min="0" max="100" step="1" [(ngModel)]="packages[i].share" (ngModelChange)="changePackage()" [attr.aria-label]="'Tu cuota de '+r.name+' en %'"></td>
+<td class="number">{{r.patients===null?'—':nf(r.patients,1)}}</td><td class="number">{{r.revMonth===null?'—':money(r.revMonth)}}</td><td class="number"><strong>{{r.revYear===null?'—':money(r.revYear)}}</strong></td>
+<td><button mat-icon-button type="button" (click)="removePackage(r.id)" [attr.aria-label]="'Quitar '+r.name"><mat-icon>close</mat-icon></button></td></tr>}</tbody>
+@if(packRows.length){<tfoot><tr><th scope="row">Total</th><td class="number">{{nf(packTotals.month)}}</td><td class="number">{{nf(packTotals.priv)}}</td><td></td><td></td><td class="number">{{nf(packTotals.patients,1)}}</td><td class="number">{{money(packTotals.revMonth)}}</td><td class="number"><strong>{{money(packTotals.revYear)}}</strong></td><td></td></tr></tfoot>}
+</table></div>
+<div class="viz-sim-add"><mat-form-field appearance="outline" subscriptSizing="dynamic"><mat-label>Agregar un diagnóstico como paquete</mat-label><mat-select [(ngModel)]="addCode" (selectionChange)="addPackage()">@for(x of data.diagnoses;track x.code){<mat-option [value]="x.code">{{x.code}} · {{x.name??'Sin descripción'}} ({{nf(x.total/d2Months.length)}} al mes)</mat-option>}</mat-select></mat-form-field>
+<button mat-button type="button" (click)="resetPackages()"><mat-icon>restart_alt</mat-icon>Paquetes de ejemplo</button></div>
+@if(packRows.length&&d2Months.length){<div echarts class="viz-chart" [style.height.px]="packHeight" [options]="packChart" role="img" aria-label="Ingreso al año por paquete con tu cuota; los valores están en la tabla"></div>}
+<small class="prod-muted">Mercado al mes = egresos por diagnóstico (D2) del rango ÷ {{d2Months.length}} meses con archivo. D2 cuenta un registro por diagnóstico: un paciente con dos diagnósticos del mismo paquete puede contar dos veces. Al año = al mes × 12.</small></section>
+
 @if(answers.length){<section aria-labelledby="viz-inv"><h3 id="viz-inv" class="viz-section-title">Preguntas de un inversionista</h3>
 <div class="viz-answers">@for(a of answers;track a.key){<article class="viz-answer" [attr.aria-labelledby]="'q-'+a.key">
 <h4 [id]="'q-'+a.key">{{a.question}}</h4>

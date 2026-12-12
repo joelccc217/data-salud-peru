@@ -24,7 +24,9 @@ type Market={periods:{D1:string[];D2:string[]};windows:{recent:string[];previous
  chapters:{period:string;code:string;egresos:number}[];diagnoses:{code:string;name:string|null;chapter:string;total:number;recent:number|null;previous:number|null}[];
  demography:{grupo_edad:number;recent:number|null;previous:number|null}[];
  services:(D1&{code:string;name:string})[];ipressShare:{period:string;code:string;egresos:number}[];provinces:{provincia:string;egresos:number|null;months:number|null;camas:number|null;ocupacion:number|null}[];
- options:{provincias:string[];categorias:string[];servicios:{code:string;name:string}[]}};
+ options:{provincias:string[];categorias:string[];servicios:{code:string;name:string}[]};packages:{code:string;period:string;sector:Sector;egresos:number}[]};
+type Package={id:string;name:string;codes:string[];price:number;share:number};
+type PackRow=Package&{month:number|null;year:number|null;priv:number|null;patients:number|null;revMonth:number|null;revYear:number|null;marketValue:number|null;privValue:number|null};
 type Answer={key:string;question:string;answer:string;tone:'up'|'down'|'neutral';detail:string;method:string;chart:EChartsCoreOption;height:number;table:Table};
 type Tile={label:string;value:string;unit:string;delta:string;trend:'up'|'down'|'flat'|'';foot:string;spark:EChartsCoreOption};
 type Table={caption:string;head:string[];rows:string[][]};
@@ -39,6 +41,16 @@ const nf=(v:number,d=0)=>v.toLocaleString('es-PE',{minimumFractionDigits:d,maxim
 const compact=(v:number)=>{if(Math.abs(v)<1000)return nf(v);const k=v/1000;return nf(k,Math.abs(v)>=10000||Number.isInteger(k)?0:1)+' mil';};
 const pct=(a:number|null,b:number|null)=>a===null||b===null||b<=0?null:100*(a-b)/b;
 const emptyTable=():Table=>({caption:'',head:[],rows:[]});
+const PACK_KEY='dsp.mercado.paquetes';
+/** Paquetes de ejemplo: precio y cuota de referencia, editables por el usuario (no son datos de SUSALUD). */
+const defaultPackages:Package[]=[
+ {id:'cesarea',name:'Parto por cesárea',codes:['O82'],price:4500,share:10},
+ {id:'parto',name:'Parto vaginal',codes:['O80'],price:3000,share:10},
+ {id:'apendice',name:'Apendicitis (cirugía de emergencia)',codes:['K35','K36','K37'],price:5000,share:10},
+ {id:'vesicula',name:'Vesícula (colecistectomía)',codes:['K80','K81'],price:5000,share:10},
+ {id:'hernia',name:'Hernia inguinal',codes:['K40'],price:4000,share:10},
+ {id:'fractura',name:'Fractura de cadera o fémur',codes:['S72'],price:8000,share:10}];
+const money=(v:number)=>Math.abs(v)>=1e6?'S/ '+nf(v/1e6,1)+' M':Math.abs(v)>=1e4?'S/ '+nf(v/1e3,0)+' mil':'S/ '+nf(v,0);
 
 /** Mercado hospitalario de la región (D1 + D2): volumen, capacidad, estacionalidad y diagnósticos que cambian. No compara IPRESS. */
 @Component({selector:'app-hospital-evolution',standalone:true,imports:[NgTemplateOutlet,FormsModule,MatButtonModule,MatFormFieldModule,MatSelectModule,MatIconModule,MatCardModule,MatProgressBarModule,NgxEchartsDirective,ErrorNotice],providers:[provideEchartsCore({echarts})],
@@ -48,6 +60,7 @@ export class HospitalEvolution implements OnChanges,OnDestroy{
  /** Filtros de la sección (URL: hprov, hsec, hcat, hsvc, hcap). Se aplican al elegir, sin botón. */
  filters:Filters=this.readFilters();sectors=sectors;
  answers:Answer[]=[];
+ packages:Package[]=this.readPackages();packRows:PackRow[]=[];packChart:EChartsCoreOption={};packHeight=260;addCode='';
  @Input() region='';@Input() regionName='';@Input() from='';@Input() to='';
  data:Market|null=null;busy=false;error='';month=monthLabel;
  tiles:Tile[]=[];findings:string[]=[];
@@ -59,6 +72,18 @@ export class HospitalEvolution implements OnChanges,OnDestroy{
  private readFilters():Filters{const q=this.url.params();return {provincia:q.get('hprov')??'',sector:q.get('hsec')??'',categoria:q.get('hcat')??'',servicio:q.get('hsvc')??'',capitulo:q.get('hcap')??''};}
  setFilter(){this.url.patch({hprov:this.filters.provincia,hsec:this.filters.sector,hcat:this.filters.categoria,hsvc:this.filters.servicio,hcap:this.filters.capitulo});void this.load();}
  clearFilters(){this.filters={provincia:'',sector:'',categoria:'',servicio:'',capitulo:''};this.setFilter();}
+ private readPackages():Package[]{try{const v=JSON.parse(localStorage.getItem(PACK_KEY)??'null');if(Array.isArray(v)&&v.every(x=>x&&typeof x.name==='string'&&Array.isArray(x.codes)))return v;}catch{}return defaultPackages.map(x=>({...x}));}
+ private savePackages(){try{localStorage.setItem(PACK_KEY,JSON.stringify(this.packages));}catch{}}
+ private get narrow(){return typeof window!=='undefined'&&window.innerWidth<700;}
+ /** Precio o cuota editados: recalcula sin volver a consultar. */
+ changePackage(){for(const x of this.packages){x.price=Math.max(0,Number(x.price)||0);x.share=Math.min(100,Math.max(0,Number(x.share)||0));}this.savePackages();if(this.data)this.buildPackages(this.ink(),this.narrow);}
+ removePackage(id:string){this.packages=this.packages.filter(x=>x.id!==id);this.savePackages();if(this.data)this.buildPackages(this.ink(),this.narrow);}
+ addPackage(){const d=this.data?.diagnoses.find(x=>x.code===this.addCode);if(!d)return;const code=d.code.replace('.','').toUpperCase();
+  this.packages=[...this.packages,{id:code+'-'+Date.now(),name:(d.name??code).slice(0,60),codes:[code],price:4500,share:10}];this.addCode='';this.savePackages();void this.load();}
+ resetPackages(){this.packages=defaultPackages.map(x=>({...x}));this.savePackages();void this.load();}
+ get packTotals(){const r=this.packRows.filter(x=>x.month!==null);const sum=(k:'month'|'priv'|'patients'|'revMonth'|'revYear'|'marketValue'|'privValue')=>r.reduce((a,x)=>a+(x[k]??0),0);
+  return {month:sum('month'),priv:sum('priv'),patients:sum('patients'),revMonth:sum('revMonth'),revYear:sum('revYear'),marketValue:sum('marketValue'),privValue:sum('privValue')};}
+ money=money;nf=nf;
  get d1Months(){return this.data?.periods.D1??[];}
  get d2Months(){return this.data?.periods.D2??[];}
  get hasWindows(){return !!this.data?.windows.recent.length;}
@@ -69,6 +94,7 @@ export class HospitalEvolution implements OnChanges,OnDestroy{
   const seq=++this.seq;this.busy=true;this.error='';
   let p=new HttpParams().set('from',this.from).set('to',this.to).set('region',this.region);
   for(const [k,v] of Object.entries(this.filters))if(v)p=p.set(k,v);
+  p=p.set('codigos',[...new Set(this.packages.flatMap(x=>x.codes))].join(','));
   try{const d=await firstValueFrom(this.http.get<Market>('/api/produccion/mercado-hospitalario',{params:p}));if(seq!==this.seq)return;this.data=d;this.build();}
   catch(e:any){if(seq===this.seq)this.error=e.error?.message??'No se pudo calcular el mercado hospitalario.';}
   finally{if(seq===this.seq)this.busy=false;}
@@ -139,19 +165,21 @@ export class HospitalEvolution implements OnChanges,OnDestroy{
    series:[{name:'base',type:'bar',stack:'d',silent:true,barWidth:2,itemStyle:{color:'transparent'},tooltip:{show:false},data:rows.map(r=>Math.min(r.before,r.now))},
     {name:'tramo',type:'bar',stack:'d',silent:true,barWidth:2,itemStyle:{color:ink.gray},tooltip:{show:false},data:rows.map(r=>Math.abs(r.now-r.before))},
     {name:'Antes',type:'scatter',symbolSize:10,itemStyle:{color:ink.surface,borderColor:ink.gray,borderWidth:2},data:rows.map(r=>r.before)},
-    {name:'Ahora (sube)',type:'scatter',symbolSize:12,itemStyle:{color:ink.up},data:rows.map(r=>r.now>r.before?r.now:null),label:{show:true,position:'right',distance:8,color:ink.text,fontSize:12,formatter:(p:any)=>pctText(rows[p.dataIndex].change)}},
-    {name:'Ahora (baja)',type:'scatter',symbolSize:12,itemStyle:{color:ink.down},data:rows.map(r=>r.now<r.before?r.now:null),label:{show:true,position:'left',distance:8,color:ink.text,fontSize:12,formatter:(p:any)=>pctText(rows[p.dataIndex].change)}}]}:{};
+    {name:'Ahora (sube)',type:'scatter',symbolSize:12,itemStyle:{color:ink.up},data:rows.map(r=>r.now>r.before?r.now:null),label:{show:true,position:'right',distance:8,color:ink.text,fontSize:12,formatter:(p:any)=>{const r=rows[p.dataIndex];return pctText(r.change)+' (+'+nf(r.now-r.before)+')';}}},
+    {name:'Ahora (baja)',type:'scatter',symbolSize:12,itemStyle:{color:ink.down},data:rows.map(r=>r.now<r.before?r.now:null),label:{show:true,position:'left',distance:8,color:ink.text,fontSize:12,formatter:(p:any)=>{const r=rows[p.dataIndex];return pctText(r.change)+' (−'+nf(r.before-r.now)+')';}}}]}:{};
   this.tables.change={caption:'Diagnósticos que más cambian, egresos al mes ('+this.windowText+')',head:['Diagnóstico','Antes','Ahora','Variación'],rows:rows.map(r=>[r.label,nf(r.before),nf(r.now),pctText(r.change)])};
   // 5. Perfil por edad: % de egresos de cada tramo antes y ahora (dos tonos del mismo azul).
   const share=(key:'recent'|'previous',a:number,b:number)=>{const all=d.demography.reduce((s,r)=>s+(r[key]??0),0);return all?100*d.demography.filter(r=>r.grupo_edad>=a&&r.grupo_edad<=b).reduce((s,r)=>s+(r[key]??0),0)/all:null;};
-  const age=bands.map(([b,lo,hi])=>({b,prev:share('previous',lo,hi),now:share('recent',lo,hi)}));
-  this.ageChart=k?{animation:false,legend:this.legend(ink),grid:{left:8,right:56,top:40,bottom:36,containLabel:true},tooltip:{trigger:'axis',axisPointer:{type:'shadow'},valueFormatter:(v:number|null)=>v==null?'—':nf(v,1)+' %'},
+  const ageVol=(key:'recent'|'previous',a:number,b:number)=>d.demography.filter(r=>r.grupo_edad>=a&&r.grupo_edad<=b).reduce((s,r)=>s+(r[key]??0),0)/k;
+  const age=bands.map(([b,lo,hi])=>({b,prev:share('previous',lo,hi),now:share('recent',lo,hi),prevN:k?ageVol('previous',lo,hi):0,nowN:k?ageVol('recent',lo,hi):0}));
+  this.ageChart=k?{animation:false,legend:this.legend(ink),grid:{left:8,right:130,top:40,bottom:36,containLabel:true},tooltip:{trigger:'axis',axisPointer:{type:'shadow'},valueFormatter:(v:number|null)=>v==null?'—':nf(v,1)+' %'},
    xAxis:this.valueAxis('% de egresos',ink,v=>nf(v)+' %'),yAxis:{type:'category',inverse:true,data:age.map(a=>a.b),axisLabel:{color:ink.text,fontSize:12},axisTick:{show:false}},
-   series:[{name:'Antes',type:'bar',barMaxWidth:14,barGap:'20%',itemStyle:{color:'#9dc8f7',borderRadius:[0,4,4,0]},data:age.map(a=>a.prev),label:{show:true,position:'right',color:ink.muted,fontSize:12,formatter:(p:any)=>nf(p.value,1)+' %'}},
-    {name:'Ahora',type:'bar',barMaxWidth:14,itemStyle:{color:'#1757ac',borderRadius:[0,4,4,0]},data:age.map(a=>a.now),label:{show:true,position:'right',color:ink.text,fontSize:12,formatter:(p:any)=>nf(p.value,1)+' %'}}]}:{};
-  this.tables.age={caption:'% de egresos por tramo de edad ('+this.windowText+')',head:['Edad','Antes','Ahora'],rows:age.map(a=>[a.b,a.prev===null?'—':nf(a.prev,1)+' %',a.now===null?'—':nf(a.now,1)+' %'])};
+   series:[{name:'Antes',type:'bar',barMaxWidth:14,barGap:'20%',itemStyle:{color:'#9dc8f7',borderRadius:[0,4,4,0]},data:age.map(a=>a.prev),label:{show:true,position:'right',color:ink.muted,fontSize:12,formatter:(p:any)=>nf(p.value,1)+' % · '+nf(age[p.dataIndex].prevN)+' al mes'}},
+    {name:'Ahora',type:'bar',barMaxWidth:14,itemStyle:{color:'#1757ac',borderRadius:[0,4,4,0]},data:age.map(a=>a.now),label:{show:true,position:'right',color:ink.text,fontSize:12,formatter:(p:any)=>nf(p.value,1)+' % · '+nf(age[p.dataIndex].nowN)+' al mes'}}]}:{};
+  this.tables.age={caption:'% de egresos por tramo de edad ('+this.windowText+')',head:['Edad','Antes (%)','Antes (egresos al mes)','Ahora (%)','Ahora (egresos al mes)'],rows:age.map(a=>[a.b,a.prev===null?'—':nf(a.prev,1)+' %',nf(a.prevN),a.now===null?'—':nf(a.now,1)+' %',nf(a.nowN)])};
   this.findings=this.buildFindings(occ);
   this.answers=this.buildAnswers(ink,narrow);
+  this.buildPackages(ink,narrow);
  }
 
  /** Fila de indicadores: valor del último mes con dato, variación frente al mes anterior con dato y minigráfico del rango. */
@@ -200,7 +228,7 @@ export class HospitalEvolution implements OnChanges,OnDestroy{
  private buildAnswers(ink:Ink,narrow:boolean):Answer[]{
   const d=this.data!,out:Answer[]=[],days=(m:string)=>{const [y,n]=m.split('-').map(Number);return new Date(y,n,0).getDate();};
   const lastIdx=(a:(number|null)[])=>{let i=a.length-1;while(i>=0&&a[i]===null)i--;return i;};
-  const bars=(cats:string[],vals:(number|null)[],colors:string[],fmt:(v:number)=>string,axis:string,extra:object={},axisFmt:(v:number)=>string=fmt):EChartsCoreOption=>({animation:false,grid:{left:8,right:64,top:8,bottom:32,containLabel:true},
+  const bars=(cats:string[],vals:(number|null)[],colors:string[],fmt:(v:number)=>string,axis:string,extra:object={},axisFmt:(v:number)=>string=fmt):EChartsCoreOption=>({animation:false,grid:{left:8,right:narrow?90:150,top:8,bottom:32,containLabel:true},
    tooltip:{trigger:'axis',axisPointer:{type:'shadow'},valueFormatter:(v:number|null)=>v==null?'sin dato':fmt(v)},
    xAxis:this.valueAxis(axis,ink,axisFmt,narrow?{splitNumber:3}:{}),yAxis:{type:'category',inverse:true,data:cats,axisLabel:{color:ink.text,fontSize:12,width:narrow?100:170,overflow:'truncate'},axisTick:{show:false},axisLine:{show:false}},
    series:[{type:'bar',barMaxWidth:18,data:vals.map((v,i)=>({value:v,itemStyle:{color:colors[i%colors.length],borderRadius:v!==null&&v<0?[4,0,0,4]:[0,4,4,0]}})),
@@ -211,7 +239,7 @@ export class HospitalEvolution implements OnChanges,OnDestroy{
   const now=avg(w.recent),before=avg(w.previous),g=pct(now,before);
   if(g!==null){
    const vals=tot.filter((x):x is number=>x!==null),hi=Math.max(...vals),lo=Math.min(...vals),him=this.d2Months[tot.indexOf(hi)],lom=this.d2Months[tot.indexOf(lo)];
-   out.push({key:'demanda',question:'¿Está creciendo la demanda hospitalaria?',answer:(g>0?'+':g<0?'−':'')+nf(Math.abs(g),1)+' %',tone:g>0?'up':g<0?'down':'neutral',
+   out.push({key:'demanda',question:'¿Está creciendo la demanda hospitalaria?',answer:(g>0?'+':g<0?'−':'')+nf(Math.abs(g),1)+' % · '+(now!-before!>=0?'+':'−')+nf(Math.abs(now!-before!))+' egresos al mes',tone:g>0?'up':g<0?'down':'neutral',
     detail:`Egresos al mes: ${nf(now!)} en ${this.windowText.split(' frente a ')[0]} frente a ${nf(before!)} antes. El mes más alto (${this.month(him)}) tuvo ${nf(pct(hi,lo)!,0)} % más egresos que el más bajo (${this.month(lom)}): la demanda es estacional.`,
     method:'Promedio mensual de egresos por diagnóstico (D2) de los últimos meses frente a los anteriores.',height:240,
     chart:{animation:false,grid:{left:8,right:12,top:16,bottom:8,containLabel:true},tooltip:{trigger:'axis',axisPointer:{type:'shadow'},valueFormatter:(v:number|null)=>v==null?'sin archivo':nf(v)+' egresos'},
@@ -252,38 +280,41 @@ export class HospitalEvolution implements OnChanges,OnDestroy{
    const svc=d.services.filter(r=>r.period===last&&r.ocupacion!==null).sort((a,b)=>b.ocupacion!-a.ocupacion!).slice(0,10);
    if(svc.length){
     const top=svc[0];
-    out.push({key:'servicios',question:'¿Qué especialidades están bajo más presión?',answer:`${this.title(top.name)}: ${nf(top.ocupacion!,0)} %`,tone:top.ocupacion!>=85?'down':'neutral',
-     detail:`${svc.filter(r=>r.ocupacion!>=85).length} de ${svc.length} servicios superan el 85 % de ocupación en ${this.month(last)}. Un servicio saturado con estancia corta es una oportunidad para captar pacientes.`,
+    out.push({key:'servicios',question:'¿Qué especialidades están bajo más presión?',answer:`${this.title(top.name)}: ${nf(top.ocupacion!,0)} % · ${top.egresos===null?'—':nf(top.egresos)} egresos`,tone:top.ocupacion!>=85?'down':'neutral',
+     detail:`${this.title(top.name)} tuvo ${top.egresos===null?'—':nf(top.egresos)} egresos con ${top.camas===null?'—':nf(top.camas)} camas. ${svc.filter(r=>r.ocupacion!>=85).length} de ${svc.length} servicios superan el 85 % de ocupación en ${this.month(last)}. Un servicio saturado con estancia corta es una oportunidad para captar pacientes.`,
      method:'Pacientes-día ÷ días-cama disponibles de cada servicio de hospitalización (D1), todos los filtros aplicados.',height:svc.length*34+56,
-     chart:bars(svc.map(r=>this.title(r.name)),svc.map(r=>r.ocupacion),svc.map(r=>r.ocupacion!>=85?ink.down:ink.up),v=>nf(v,0)+' %','% de ocupación',{markLine:{silent:true,symbol:'none',lineStyle:{color:ink.muted,type:'dashed'},label:{color:ink.muted,position:'end',formatter:'85 %'},data:[{xAxis:85}]}}),
+     chart:bars(svc.map(r=>this.title(r.name)),svc.map(r=>r.ocupacion),svc.map(r=>r.ocupacion!>=85?ink.down:ink.up),v=>nf(v,0)+' %','% de ocupación',{markLine:{silent:true,symbol:'none',lineStyle:{color:ink.muted,type:'dashed'},label:{color:ink.muted,position:'start',formatter:'85 %'},data:[{xAxis:85}]},label:{show:true,position:'right',color:ink.text,fontSize:12,formatter:(p:any)=>{const r=svc[p.dataIndex];return nf(r.ocupacion!,0)+' % · '+(r.egresos===null?'—':nf(r.egresos))+' egresos';}}},v=>nf(v,0)+' %'),
      table:{caption:'Ocupación por servicio ('+this.month(last)+')',head:['Servicio','% ocupación','Camas','Egresos','Estancia media'],rows:svc.map(r=>[this.title(r.name),nf(r.ocupacion!,1)+' %',r.camas===null?'—':nf(r.camas),r.egresos===null?'—':nf(r.egresos),r.permanencia===null?'—':nf(r.permanencia,1)+' días'])}});
    }
-  }
-  // 5. ¿Está concentrado el mercado? Índice Herfindahl-Hirschman de los egresos (D2) por IPRESS, mes a mes.
-  const hhi=this.d2Months.map(m=>{const r=d.ipressShare.filter(x=>x.period===m&&x.egresos>0);const t=r.reduce((a,x)=>a+x.egresos,0);return t?{h:r.reduce((a,x)=>a+(100*x.egresos/t)**2,0),n:r.length,top3:r.map(x=>x.egresos).sort((a,b)=>b-a).slice(0,3).reduce((a,b)=>a+b,0)/t*100}:null;});
-  const hi=lastIdx(hhi.map(x=>x?.h??null));
-  if(hi>=0){
-   const h=hhi[hi]!,level=h.h<1000?'competitivo':h.h<1800?'moderadamente concentrado':'muy concentrado';
-   out.push({key:'concentracion',question:'¿Está concentrado el mercado?',answer:`HHI ${nf(h.h)}: ${level}`,tone:h.h<1000?'up':h.h<1800?'neutral':'down',
-    detail:`En ${this.month(this.d2Months[hi])} atendieron ${h.n} IPRESS y las 3 mayores concentran el ${nf(h.top3,0)} % de los egresos. Un mercado poco concentrado deja espacio a un nuevo actor; uno concentrado exige diferenciarse.`,
-    method:'Índice Herfindahl-Hirschman: suma de las cuotas al cuadrado de los egresos por IPRESS (D2). Umbrales de las guías de fusiones de EE. UU. (2023): menos de 1.000 competitivo; más de 1.800 muy concentrado.',height:220,
-    chart:{animation:false,grid:{left:8,right:16,top:16,bottom:8,containLabel:true},tooltip:{trigger:'axis',valueFormatter:(v:number|null)=>v==null?'sin dato':'HHI '+nf(v)},
-     xAxis:{...this.monthAxis(this.d2Months,ink),boundaryGap:false},yAxis:this.valueAxis('',ink,v=>nf(v),{min:0,max:Math.max(2000,Math.ceil(Math.max(...hhi.map(x=>x?.h??0))/500)*500)}),
-     series:[{type:'line',data:hhi.map(x=>x===null?null:Math.round(x.h)),symbol:'circle',symbolSize:8,itemStyle:{color:token('--dsp-viz-1','#257de0')},lineStyle:{width:2},
-      markLine:{silent:true,symbol:'none',lineStyle:{color:ink.muted,type:'dashed'},label:{position:'insideStartTop',color:ink.muted,fontSize:12},data:[{yAxis:1000,name:'competitivo'},{yAxis:1800,name:'muy concentrado'}].map(x=>({...x,label:{formatter:x.name==='competitivo'?'1.000 · bajo: competitivo':'1.800 · sobre: muy concentrado'}}))}}]},
-    table:{caption:'Concentración de egresos por mes (D2)',head:['Mes','HHI','IPRESS','% de las 3 mayores'],rows:this.d2Months.map((m,i)=>[this.month(m),hhi[i]?nf(hhi[i]!.h):'sin archivo',hhi[i]?String(hhi[i]!.n):'—',hhi[i]?nf(hhi[i]!.top3,0)+' %':'—'])}});
   }
   // 6. ¿Dónde está la demanda? Egresos por provincia (promedio mensual) con camas y ocupación.
   const pv=d.provinces.filter(r=>r.egresos!==null&&r.months).slice(0,8);
   if(pv.length>1){
    const all=pv.reduce((a,r)=>a+r.egresos!,0),top=pv[0];
-   out.push({key:'provincias',question:'¿Dónde está la demanda?',answer:`${this.title(top.provincia)}: ${nf(100*top.egresos!/all,0)} %`,tone:'neutral',
+   out.push({key:'provincias',question:'¿Dónde está la demanda?',answer:`${this.title(top.provincia)}: ${nf(top.egresos!/top.months!)} egresos al mes (${nf(100*top.egresos!/all,0)} %)`,tone:'neutral',
     detail:`${this.title(top.provincia)} concentra el ${nf(100*top.egresos!/all,0)} % de los egresos del rango`+(top.ocupacion!==null?` y opera al ${nf(top.ocupacion,0)} % de ocupación.`:'.')+pv.filter(r=>r!==top&&r.ocupacion!==null&&r.ocupacion>=85).map(r=>` ${this.title(r.provincia)} está saturada (${nf(r.ocupacion!,0)} %).`).join(''),
     method:'Egresos por diagnóstico (D2) del rango, promedio mensual; camas y ocupación del último mes de D1.',height:pv.length*34+56,
     chart:bars(pv.map(r=>this.title(r.provincia)),pv.map(r=>Math.round(r.egresos!/r.months!)),[token('--dsp-viz-1','#257de0')],v=>nf(v),'Egresos al mes (promedio)'),
     table:{caption:'Demanda y capacidad por provincia',head:['Provincia','Egresos al mes','Camas','% ocupación'],rows:pv.map(r=>[this.title(r.provincia),nf(r.egresos!/r.months!),r.camas===null?'—':nf(r.camas),r.ocupacion===null?'—':nf(r.ocupacion,1)+' %'])}});
   }
   return out;
+ }
+ /** Simulador: volumen mensual del paquete (todos los sectores, con filtros) × cuota × precio. */
+ private buildPackages(ink:Ink,narrow:boolean){
+  const d=this.data!,n=this.d2Months.length;
+  this.packRows=this.packages.map(x=>{
+   const rows=d.packages.filter(r=>x.codes.includes(r.code));
+   if(!n)return {...x,month:null,year:null,priv:null,patients:null,revMonth:null,revYear:null,marketValue:null,privValue:null};
+   const month=rows.reduce((a,r)=>a+r.egresos,0)/n,priv=rows.filter(r=>r.sector==='privado').reduce((a,r)=>a+r.egresos,0)/n,patients=month*x.share/100;
+   return {...x,month,year:month*12,priv,patients,revMonth:patients*x.price,revYear:patients*x.price*12,marketValue:month*12*x.price,privValue:priv*12*x.price};});
+  const rows=this.packRows.filter(r=>r.revYear!==null).sort((a,b)=>b.revYear!-a.revYear!);
+  this.packHeight=rows.length*40+64;
+  this.packChart={animation:false,grid:{left:8,right:narrow?110:170,top:8,bottom:36,containLabel:true},
+   tooltip:{trigger:'axis',axisPointer:{type:'shadow'},formatter:(ps:any[])=>{const r=rows[ps[0].dataIndex];return `${r.name}<br>${nf(r.patients!,0)} pacientes al mes × ${money(r.price)}<br>${money(r.revMonth!)} al mes · <b>${money(r.revYear!)} al año</b>`;}},
+   xAxis:this.valueAxis('Ingreso al año con tu cuota',ink,v=>money(v),narrow?{splitNumber:2}:{splitNumber:4}),
+   yAxis:{type:'category',inverse:true,data:rows.map(r=>r.name),axisLabel:{color:ink.text,fontSize:12,width:narrow?100:220,overflow:'truncate'},axisTick:{show:false},axisLine:{show:false}},
+   series:[{type:'bar',barMaxWidth:20,itemStyle:{color:token('--dsp-viz-1','#257de0'),borderRadius:[0,4,4,0]},data:rows.map(r=>Math.round(r.revYear!)),
+    label:{show:true,position:'right',color:ink.text,fontSize:12,formatter:(p:any)=>{const r=rows[p.dataIndex];return money(r.revYear!)+' · '+nf(r.patients!,0)+' pac./mes';}}}]};
  }
  private title(s:string){return s.toLowerCase().replace(/(^|[\s\-(])\S/g,c=>c.toUpperCase());}
 }

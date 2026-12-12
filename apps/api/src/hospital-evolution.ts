@@ -28,7 +28,7 @@ const sectorKeys=['privado','minsa','essalud','otros'];
 // Mercado hospitalario (D1 servicios + D2 diagnósticos): cómo evoluciona la región mes a mes, por sector,
 // capítulo y diagnóstico, con filtros de provincia, sector, categoría, servicio (D1) y capítulo (D2). No compara IPRESS entre sí.
 export function hospitalEvolutionRoutes(app:FastifyInstance,db:pg.Pool){
- type Q={from?:string;to?:string;region?:string;provincia?:string;sector?:string;categoria?:string;servicio?:string;capitulo?:string};
+ type Q={from?:string;to?:string;region?:string;provincia?:string;sector?:string;categoria?:string;servicio?:string;capitulo?:string;codigos?:string};
  app.get<{Querystring:Q}>('/api/produccion/mercado-hospitalario',async(req,reply)=>{
   if(!await dataAuth(db,req,reply))return;
   const q=req.query,from=q.from??'',to=q.to??'';
@@ -44,6 +44,8 @@ export function hospitalEvolutionRoutes(app:FastifyInstance,db:pg.Pool){
   const pf=`(@provincia='' OR p.provincia=@provincia) AND (@sector='' OR ${grp}=@sector) AND (@categoria='' OR p.categoria=@categoria)`;
   const d1base=`FROM production_hospital_services h JOIN imp ON imp.id=h.import_id AND imp.kind='D1' JOIN production_ipress p ON p.import_id=h.import_id AND p.ipress_code=h.ipress_code WHERE ${pf} AND (@servicio='' OR h.servicio=@servicio)`;
   const d2base=`FROM production_morbidity m JOIN imp ON imp.id=m.import_id AND imp.kind='D2' JOIN production_ipress p ON p.import_id=m.import_id AND p.ipress_code=m.ipress_code WHERE ${pf} AND (@capitulo='' OR ${chapterSql('m.cie10')}=@capitulo)`;
+  // Códigos CIE-10 (o prefijos) de los paquetes del simulador: egresos por mes y sector de cada prefijo.
+  const codes=[...new Set((q.codigos??'').toUpperCase().replace(/\./g,'').split(',').map(x=>x.trim()).filter(x=>/^[A-Z][0-9]{1,3}$/.test(x)))].slice(0,60);
   const per=await run(`${imp} SELECT kind,array_agg(to_char(period,'YYYY-MM') ORDER BY period) AS periods FROM imp GROUP BY 1`);
   const periods:Record<'D1'|'D2',string[]>={D1:[],D2:[]};for(const r of per.rows)periods[r.kind as 'D1'|'D2']=r.periods;
   const w=windows(periods.D2),wv={recent:w.recent.map(p=>p+'-01'),previous:w.previous.map(p=>p+'-01')};
@@ -51,7 +53,11 @@ export function hospitalEvolutionRoutes(app:FastifyInstance,db:pg.Pool){
   // Para el déficit de camas: pacientes-día y camas de las filas que informan ambos (camas necesarias al 85 % de ocupación).
   const ok='h.pacientes_cama IS NOT NULL AND h.dias_cama_disponible>0 AND h.camas>0';
   const cap=`${hosp},sum(h.pacientes_cama) FILTER(WHERE ${ok})::int AS pacientes_dia,sum(h.camas) FILTER(WHERE ${ok})::int AS camas_con_dato`;
-  const [d1,d2,cover,chap,dx,demo,svc,share,prov,opts]=await Promise.all([
+  const pkg=codes.length?run(`${imp},c AS (SELECT unnest(@codes::text[]) AS code)
+    SELECT c.code,to_char(imp.period,'YYYY-MM') AS period,${grp} AS sector,sum(m.atendidos)::int AS egresos
+    FROM production_morbidity m JOIN imp ON imp.id=m.import_id AND imp.kind='D2' JOIN production_ipress p ON p.import_id=m.import_id AND p.ipress_code=m.ipress_code
+    JOIN c ON replace(upper(m.cie10),'.','') LIKE c.code||'%' WHERE ${pf} GROUP BY 1,2,3 ORDER BY 1,2`,{codes}):Promise.resolve({rows:[]});
+  const [d1,d2,cover,chap,dx,demo,svc,share,prov,opts,packs]=await Promise.all([
    run(`${imp} SELECT to_char(imp.period,'YYYY-MM') AS period,${grp} AS sector,${cap} ${d1base} GROUP BY GROUPING SETS((imp.period,${grp}),(imp.period)) ORDER BY 1,2`),
    run(`${imp} SELECT to_char(imp.period,'YYYY-MM') AS period,${grp} AS sector,sum(m.atendidos)::int AS egresos ${d2base} GROUP BY 1,2 ORDER BY 1,2`),
    // IPRESS que reportaron cada mes: una caída de volumen puede ser menos reporte, no menos demanda.
@@ -75,10 +81,10 @@ export function hospitalEvolutionRoutes(app:FastifyInstance,db:pg.Pool){
    run(`${imp} SELECT
      (SELECT array_agg(DISTINCT p.provincia ORDER BY p.provincia) FROM production_ipress p JOIN imp ON imp.id=p.import_id) AS provincias,
      (SELECT array_agg(DISTINCT nullif(p.categoria,'') ORDER BY nullif(p.categoria,'')) FROM production_ipress p JOIN imp ON imp.id=p.import_id WHERE p.categoria<>'') AS categorias,
-     (SELECT json_agg(x ORDER BY x.name) FROM (SELECT DISTINCT h.servicio AS code,coalesce(hs.name,h.servicio) AS name FROM production_hospital_services h JOIN imp ON imp.id=h.import_id LEFT JOIN health_services hs ON hs.code=h.servicio) x) AS servicios`)]);
+     (SELECT json_agg(x ORDER BY x.name) FROM (SELECT DISTINCT h.servicio AS code,coalesce(hs.name,h.servicio) AS name FROM production_hospital_services h JOIN imp ON imp.id=h.import_id LEFT JOIN health_services hs ON hs.code=h.servicio) x) AS servicios`),pkg]);
   return {from,to,region,filters:{provincia:f.provincia,sector,categoria:f.categoria,servicio:f.servicio,capitulo:f.capitulo},
    options:{provincias:opts.rows[0].provincias??[],categorias:opts.rows[0].categorias??[],servicios:opts.rows[0].servicios??[]},
    periods,windows:w,chapterNames:Object.fromEntries(chapters.map(([a,b,l])=>[a===b?a:a+'-'+b,l])),
-   d1:d1.rows,d2:d2.rows,coverage:cover.rows,chapters:chap.rows,diagnoses:dx.rows,demography:demo.rows,services:svc.rows,ipressShare:share.rows,provinces:prov.rows};
+   d1:d1.rows,d2:d2.rows,coverage:cover.rows,chapters:chap.rows,diagnoses:dx.rows,demography:demo.rows,services:svc.rows,ipressShare:share.rows,provinces:prov.rows,packages:packs.rows};
  });
 }

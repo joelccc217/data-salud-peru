@@ -84,3 +84,19 @@
 .viz-answer-big{margin:0;font-size:1.5rem;font-weight:500;line-height:1.25}
 .viz-answer-detail{margin:0;font-size:.9375rem;line-height:1.45}
 .viz-answer .viz-chart{margin-top:4px}
+.viz-sim{display:grid;gap:8px;padding:16px;border-radius:12px;border:1px solid var(--mat-sys-primary);background:color-mix(in srgb,var(--mat-sys-primary-container) 30%,transparent)}
+.viz-sim .viz-section-title{margin:0}
+.viz-sim-sum{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:12px}
+.viz-sim-sum>div{display:grid;gap:2px;padding:12px 14px;border-radius:12px;background:var(--mat-sys-surface);border:1px solid var(--mat-sys-outline-variant)}
+.viz-sim-sum strong{font-size:1.5rem;font-weight:500;font-variant-numeric:tabular-nums}
+.viz-sim-sum small{font-size:.875rem;color:var(--mat-sys-on-surface-variant)}
+.viz-sim-sum>div.viz-sim-me{border-color:var(--mat-sys-primary)}
+.viz-sim-table{max-height:none;background:var(--mat-sys-surface);border-radius:8px}
+.viz-sim-table tfoot th,.viz-sim-table tfoot td{font-weight:500;border-top:2px solid var(--mat-sys-outline-variant)}
+.viz-input{width:6em;font:inherit;text-align:right;padding:4px 6px;border:1px solid var(--mat-sys-outline);border-radius:6px;background:var(--mat-sys-surface);color:var(--mat-sys-on-surface)}
+.viz-input-sm{width:4em}
+.viz-input:focus-visible{outline:2px solid var(--mat-sys-primary);outline-offset:1px}
+.viz-sim-add{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px}
+.viz-sim-add mat-form-field{flex:1 1 320px;max-width:560px}
+.viz-sim-table th,.viz-sim-table td{padding:6px 8px;white-space:normal}
+.viz-sim-table td.number{white-space:nowrap}
