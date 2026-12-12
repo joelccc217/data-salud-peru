@@ -4,6 +4,7 @@
   <h2 id="pc-title">Avance de carga {{year}} · {{regionName}}</h2>
   <div class="pc-pct"><strong>{{pct}} %</strong><span><b>{{done}}</b> de {{due}} meses cargados · faltan <b>{{due-done}}</b></span></div>
   <mat-progress-bar mode="determinate" [value]="pct" aria-label="Avance total de carga"/>
+  @if(due-done>0){<div class="pc-fetch"><button mat-flat-button type="button" [disabled]="disabled" (click)="fetchMissing.emit(missing())"><mat-icon>cloud_download</mat-icon>Descargar {{due-done}} faltantes de SUSALUD</button></div>}
   <small class="dc-note">Rango: Ene {{year}} – Dic {{year}}. Se cuenta hasta {{label(published)}}, último mes publicado por SUSALUD (estimado con el último corte cargado y dos meses de rezago).</small>
  </div>
  <div class="pc-filters">
@@ -12,7 +13,7 @@
  </div>
 </div>
 @if(error){<p role="alert" class="error-message">{{error}}</p>}
-<div class="pc-legend" aria-hidden="true"><span><i class="pc-cell pc-ok"><mat-icon>check</mat-icon></i>Cargado</span><span><i class="pc-cell pc-miss"><mat-icon>upload</mat-icon></i>Falta (clic para cargar)</span><span><i class="pc-cell pc-future"></i>Aún no publicado</span></div>
+<div class="pc-legend" aria-hidden="true"><span><i class="pc-cell pc-ok"><mat-icon>check</mat-icon></i>Cargado</span><span><i class="pc-cell pc-miss"><mat-icon>upload</mat-icon></i>Falta (clic para descargar)</span><span><i class="pc-cell pc-future"></i>Aún no publicado</span></div>
 <div class="table-scroll pc-scroll" tabindex="0" role="region" aria-label="Meses cargados por tabla" [class.is-refreshing]="loading">
 <table class="pc-grid">
 <thead><tr><th scope="col" class="pc-kind">Tabla</th>@for(c of columns;track c.period){<th scope="col" [class.pc-col-future]="c.state==='future'">{{months[$index]}}</th>}<th scope="col" class="pc-prog">Avance</th></tr></thead>

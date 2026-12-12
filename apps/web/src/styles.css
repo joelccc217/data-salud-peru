@@ -120,6 +120,8 @@ table[mat-table] tr.market-selected:hover td { background: transparent; }
 .pc-pct { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 12px; }
 .pc-pct strong { font-size: 2.25rem; line-height: 1; font-weight: 500; color: var(--mat-sys-primary); font-variant-numeric: tabular-nums; }
 .pc-pct span { color: var(--mat-sys-on-surface-variant); }
+.pc-fetch { margin: 4px 0 8px; }
+.pi-links { width: 100%; }
 .pc-pct b { color: var(--mat-sys-on-surface); font-weight: 600; }
 .pc-filters { display: flex; flex-wrap: wrap; gap: 8px; }
 .pc-filters mat-form-field { width: 150px; }

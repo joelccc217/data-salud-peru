@@ -18,6 +18,9 @@ Las migraciones se aplican al iniciar API dentro de una transacción. No existe 
 | `ADMIN_EMAIL`, `ADMIN_PASSWORD` | solo la primera vez | Crean el primer administrador. |
 | `COOKIE_SECURE` | no | Sin definir en producción. `false` solo en pruebas locales por HTTP. |
 | `PRODUCTION_REGIONS` | no | Regiones que importa la CLI de producción (por defecto `16`, Loreto). |
+| `SUSALUD_DATA_URL` | no | Origen de la descarga directa de producción (por defecto `http://datos.susalud.gob.pe`). |
+| `SUSALUD_DATA_HOSTS` | no | Hosts permitidos para enlaces pegados, separados por coma (por defecto `datos.susalud.gob.pe`). |
+| `SUSALUD_MAX_DOWNLOAD_MB` | no | Tamaño máximo del CSV descargado sin comprimir (por defecto 1500). |
 | `BCRP_SYNC` | no | `off` desactiva la sincronización automática BCRP. `BCRP_API_URL` y `BCRP_FIRST_YEAR` la ajustan. |
 | `AI_API_KEY` | no | Clave de Nous Portal (portal.nousresearch.com → API Keys). Activa el botón "Resumir con IA" de la ficha IPRESS. |
 | `AI_MODEL` | con `AI_API_KEY` | ID del modelo. Si falta, el error de la ficha lista los modelos disponibles. |
