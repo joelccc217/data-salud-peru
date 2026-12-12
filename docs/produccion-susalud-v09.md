@@ -83,3 +83,12 @@ Región por defecto: `PRODUCTION_REGIONS` (variable de entorno, por defecto `16`
   - D1: camas (promedio mensual), % ocupación (pacientes-día ÷ días-cama), estancia media (estancias ÷ egresos), % mortalidad (fallecidos ÷ egresos) e ingresos; tabla por servicio. Cada cociente usa solo filas con ambas cifras informadas.
   - G: 100 procedimientos principales con nombre y servicio (UPS) que los realiza.
 - `GET /api/produccion/resumen` acepta los 8 tipos. `/panorama` y `/cruce` suman todas las tablas; `/cruce` devuelve `values` (total por tabla), `camas` y estado por tabla.
+
+## Rediseño para gerencia (entrega 1, dic-2026)
+
+- **Cobertura**: las tarjetas contaban IPRESS × mes (D2, con 5 meses cargados, daba "67 de 298"). Ahora `/api/produccion/panorama` devuelve IPRESS distintas por tabla y sector (`listed`, `reported`; `sector` null = todos) y el ranking del indicador lista solo las IPRESS que figuran en sus archivos: "N listadas · M con reporte · K sin reporte".
+- **Estados de una cifra**: `0` = cero reportado; *Sin reporte* = NE_0001/NE_0002 en todos los meses; *No listada* = no figura en el archivo; *Sin archivo* = la tabla no tiene archivo en el rango. Las tarjetas muestran "x de y meses con archivo" cuando falta alguno.
+- **Participación**: denominador elegible junto al ranking (% de la región, % del sector elegido, % del grupo seleccionado) con la base numérica visible. El CSV exporta % y denominador.
+- **Vista estratégica / General**: la estratégica abre en privados, B1 y con "mi IPRESS" marcada y comparada con las dos IPRESS de mayor volumen; la última vista se recuerda (localStorage `dsp.produccion.vista`, URL `vista`). Mi IPRESS es configuración de la organización (tabla `my_ipress`, migración 014; GET/PUT `/api/produccion/mi-ipress`, PUT solo admin). Valor inicial 00026966 (WISAR Salud), pendiente de confirmar.
+- **Comparativa**: hasta 4 IPRESS (casillas del ranking, URL `comparar`), cifras de B1, B2, G y el indicador activo, % según el denominador y puesto en el ámbito.
+- **Diagnósticos**: descripción CIE-10 en gráfico y tabla, búsqueda, y agrupación por capítulo calculada en el servidor con todos los códigos (`chapters`, `diagnosisCodes`); el top sigue limitado a 100 y se indica.

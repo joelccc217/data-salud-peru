@@ -14,7 +14,7 @@
 @for(t of tiles;track t.kind){<a class="prod-kpi" [href]="production(t.kind)" (click)="follow($event,production(t.kind))">
 <small>{{t.kind}} · {{t.label}}</small><strong>{{t.value|number:'1.0-0'}}</strong>
 <small>{{t.unit}}@if(t.share!==null){ · {{t.share|number:'1.1-1'}}% de la región}@else{ · total regional}</small>
-<small>{{t.reported|number}} de {{t.listed|number}} IPRESS con dato</small></a>}
+<small>{{t.listed|number}} listadas · {{t.reported|number}} con reporte</small></a>}
 @if(accreditation;as a){<a class="prod-kpi" [href]="market()" (click)="follow($event,market())">
 <small>Acreditaciones SUSALUD</small><strong>{{+a.total|number:'1.0-0'}}</strong>
 <small>{{a.ipress|number}} IPRESS · todos los sectores</small><small>@if(a.months){{{a.months}} meses con reporte}@else{Sin acreditaciones mensuales en el rango}</small></a>}

@@ -13,12 +13,12 @@ import {MatIconModule} from '@angular/material/icon';
 import {monthLabel} from './date-format';
 import {UrlState} from './url-state';
 import {GlobalFilters} from './filters';
-import {services} from './production-analysis';
+import {services,coverageOf,type PanStatus} from './production-analysis';
 import {ErrorNotice} from './error-notice';
 import {MacroContext} from './macro-context';
 
 type Kind=typeof services[number]['kind'];
-type Panorama={totals:{kind:Kind;sector:string;total:string;ipress:number}[];status:{kind:Kind;sector:string;status:string;ipress:number}[];periods:{kind:Kind;periods:string[]}[]};
+type Panorama={totals:{kind:Kind;sector:string;total:string;ipress:number}[];status:PanStatus[];periods:{kind:Kind;periods:string[]}[]};
 type Beds={sector:string;ipress:number;camas:number|null;ocupacion:number|null;permanencia:number|null;egresos:number|null};
 type Indicators={beds:Beds[];coverage:{sector:string;ipress:number;consultas:string;acreditaciones:string}[];accreditation:{total:string;ipress:number;months:number}};
 /** Ocupación objetivo para estimar camas necesarias; referencia habitual de gestión hospitalaria. */
@@ -74,11 +74,10 @@ export class HomeSummary implements OnInit,OnDestroy{
     firstValueFrom(this.http.get<{rows:{code:string;name:string;distrito:string;values:Partial<Record<Kind,number>>;acreditaciones:string|null}[]}>('/api/produccion/cruce',{params:p.set('sector',this.sector)}))]);
    if(seq!==this.seq)return;
    const inSector=(s:string)=>!this.sector||s===this.sector;
-   this.sectors=[...new Set(pan.totals.map(t=>t.sector).concat(pan.status.map(s=>s.sector)))].sort((a,b)=>a==='PRIVADO'?-1:b==='PRIVADO'?1:a.localeCompare(b,'es'));
+   this.sectors=[...new Set(pan.totals.map(t=>t.sector).concat(pan.status.flatMap(s=>s.sector?[s.sector]:[])))].sort((a,b)=>a==='PRIVADO'?-1:b==='PRIVADO'?1:a.localeCompare(b,'es'));
    const loaded=services.filter(s=>pan.periods.some(x=>x.kind===s.kind));
    this.tiles=loaded.map(s=>{const t=pan.totals.filter(x=>x.kind===s.kind),regional=t.reduce((a,x)=>a+Number(x.total),0),value=t.filter(x=>inSector(x.sector)).reduce((a,x)=>a+Number(x.total),0);
-    const st=pan.status.filter(x=>x.kind===s.kind&&inSector(x.sector));
-    return {kind:s.kind,label:s.label,unit:s.unit,value,share:this.sector&&regional?100*value/regional:null,reported:st.filter(x=>x.status==='reporto').reduce((a,x)=>a+x.ipress,0),listed:st.reduce((a,x)=>a+x.ipress,0)};});
+    return {kind:s.kind,label:s.label,unit:s.unit,value,share:this.sector&&regional?100*value/regional:null,...coverageOf(pan.status,s.kind,this.sector)};});
    this.accreditation=ind.accreditation;
    this.coverageRows=ind.coverage.map(c=>({sector:c.sector,ipress:c.ipress,consultas:Number(c.consultas),acreditaciones:Number(c.acreditaciones),ratio:Number(c.consultas)/Number(c.acreditaciones)}));
    // Camas necesarias para atender la misma demanda (pacientes-día) con la ocupación objetivo; brecha = necesarias − disponibles.

@@ -3,6 +3,7 @@ import type pg from 'pg';
 import {dataAuth,dataEvent,validId} from './data-center.js';
 import {parseProduction,parseRegions,summarize,departments,kindLabels,totalLabels,productionKinds,type ProductionKind,PRODUCTION_MAX_BYTES,PRODUCTION_PARSER_VERSION} from './production-parser.js';
 import {storeProduction} from './production-store.js';
+import {chapters,chapterSql} from './morbidity-routes.js';
 
 type UploadQuery={filename?:string;kind?:string;regions?:string;fingerprint?:string};
 const month=/^20\d{2}-(0[1-9]|1[0-2])$/;
@@ -70,6 +71,19 @@ export function productionRoutes(app:FastifyInstance,db:pg.Pool){
    if(!r.imports.length)return reply.code(409).send({message:'Este archivo ya está cargado para las regiones elegidas',...r});
    return r;
   }catch(e){await c.query('ROLLBACK');throw e;}finally{c.release();}
+ });
+
+ // Mi IPRESS (organización): la marca la vista estratégica. El nombre oficial sale de la producción cargada.
+ const mine=async()=>{
+  const {rows}=await db.query(`SELECT m.ipress_code AS code,m.label,(SELECT p.name FROM production_ipress p JOIN production_imports i ON i.id=p.import_id WHERE p.ipress_code=m.ipress_code ORDER BY i.period DESC LIMIT 1) AS name,m.updated_at FROM my_ipress m`);
+  return rows[0]??null;
+ };
+ app.get('/api/produccion/mi-ipress',async(req,reply)=>{if(!await dataAuth(db,req,reply))return;return {ipress:await mine()};});
+ app.put<{Body:{code:string;label:string}}>('/api/produccion/mi-ipress',{schema:{body:{type:'object',required:['code','label'],additionalProperties:false,properties:{code:{type:'string',pattern:'^[0-9]{8}$'},label:{type:'string',minLength:1,maxLength:80}}}}},async(req,reply)=>{
+  const u=await dataAuth(db,req,reply,true);if(!u)return;
+  await db.query(`INSERT INTO my_ipress(id,ipress_code,label,updated_by) VALUES(true,$1,$2,$3) ON CONFLICT(id) DO UPDATE SET ipress_code=$1,label=$2,updated_by=$3,updated_at=now()`,[req.body.code,req.body.label.trim(),u.id]);
+  await dataEvent(db,u,'mi_ipress','exitoso',null,{code:req.body.code,label:req.body.label.trim()});
+  return {ipress:await mine()};
  });
 
  app.get('/api/produccion/imports',async(req,reply)=>{
@@ -161,12 +175,16 @@ export function productionRoutes(app:FastifyInstance,db:pg.Pool){
     evolution,coverage]);
    return {kind,label,from,to,total:tot.rows[0].total,ipress:tot.rows[0].ipress,rank:rank.rows,procedures:proc.rows,services:svc.rows,evolution:period.rows,coverage:cov.rows};
   }
-  const [tot,rank,dx,demo,period,cov]=await Promise.all([totalQ,
+  const [tot,rank,dx,demo,period,cov,chap]=await Promise.all([totalQ,
    db.query(`SELECT m.ipress_code AS code,n.name,n.sector,n.categoria,n.distrito,sum(atendidos)::int AS total ${base('m')} JOIN ${names} n ON n.ipress_code=m.ipress_code GROUP BY 1,2,3,4,5 ORDER BY total DESC LIMIT 500`,params),
    db.query(`SELECT m.cie10 AS code,coalesce(mc.name,c.name) AS name,sum(atendidos)::int AS total ${base('m')} LEFT JOIN cie10 c ON c.code=m.cie10 LEFT JOIN master_catalog_rows mc ON mc.kind='cie10' AND mc.match_code=replace(upper(m.cie10),'.','') GROUP BY 1,2 ORDER BY total DESC LIMIT 100`,params),
    db.query(`SELECT sexo,grupo_edad,sum(atendidos)::int AS total ${base('m')} GROUP BY 1,2 ORDER BY 1,2`,params),
-   evolution,coverage]);
-  return {kind,label,from,to,total:tot.rows[0].total,ipress:tot.rows[0].ipress,rank:rank.rows,diagnoses:dx.rows,demography:demo.rows,evolution:period.rows,coverage:cov.rows};
+   evolution,coverage,
+   // Capítulos sobre todos los códigos (no solo los 100 principales) y cuántos códigos distintos hay.
+   db.query(`SELECT ${chapterSql('m.cie10')} AS code,sum(atendidos)::int AS total,count(DISTINCT m.cie10)::int AS codes ${base('m')} GROUP BY 1 ORDER BY total DESC`,params)]);
+  const chapterNames=new Map(chapters.map(([a,b,l])=>[a===b?a:a+'-'+b,l]));
+  return {kind,label,from,to,total:tot.rows[0].total,ipress:tot.rows[0].ipress,rank:rank.rows,diagnoses:dx.rows,diagnosisCodes:chap.rows.reduce((a,r)=>a+r.codes,0),
+   chapters:chap.rows.map(r=>({...r,name:chapterNames.get(r.code)??'Código fuera de CIE-10'})),demography:demo.rows,evolution:period.rows,coverage:cov.rows};
  });
 
  // Panorama del rango: por tabla y sector, total y estado de reporte. Base para participación de privados en cada servicio.
@@ -181,7 +199,9 @@ export function productionRoutes(app:FastifyInstance,db:pg.Pool){
    db.query(`WITH imp AS (${imp}),t AS (${allTotals})
     SELECT imp.kind,p.sector,sum(t.total)::bigint::text AS total,count(DISTINCT t.ipress_code)::int AS ipress
     FROM t JOIN imp ON imp.id=t.import_id JOIN production_ipress p ON p.import_id=t.import_id AND p.ipress_code=t.ipress_code GROUP BY 1,2 ORDER BY 1,3 DESC`,params),
-   db.query(`WITH imp AS (${imp}) SELECT imp.kind,p.sector,p.status,count(*)::int AS ipress FROM production_ipress p JOIN imp ON imp.id=p.import_id GROUP BY 1,2,3 ORDER BY 1,2,3`,params),
+   // IPRESS distintas (no IPRESS × mes): listadas en algún archivo del rango y con reporte en al menos un mes. sector NULL = todos.
+   db.query(`WITH imp AS (${imp}) SELECT imp.kind,p.sector,count(DISTINCT p.ipress_code)::int AS listed,count(DISTINCT p.ipress_code) FILTER(WHERE p.status='reporto')::int AS reported
+    FROM production_ipress p JOIN imp ON imp.id=p.import_id GROUP BY GROUPING SETS((1,2),(1)) ORDER BY 1,2`,params),
    db.query(`WITH imp AS (${imp}) SELECT kind,array_agg(DISTINCT to_char(period,'YYYY-MM') ORDER BY to_char(period,'YYYY-MM')) AS periods FROM imp GROUP BY 1`,params)]);
   return {from,to,region,totals:totals.rows,status:status.rows,periods:periods.rows};
  });
@@ -195,14 +215,17 @@ export function productionRoutes(app:FastifyInstance,db:pg.Pool){
   let region='';try{region=req.query.region?parseRegions(req.query.region)[0]:'';}catch(e){return reply.code(400).send({message:(e as Error).message});}
   const {rows}=await db.query(`WITH imp AS (SELECT id,kind,period FROM production_imports WHERE active AND period BETWEEN $1::date AND $2::date AND ($3='' OR region_code=$3)),
    ip AS (SELECT DISTINCT ON (p.ipress_code) p.ipress_code,p.name,p.sector,p.categoria,p.distrito FROM production_ipress p JOIN imp ON imp.id=p.import_id WHERE ($4='' OR p.sector=$4) ORDER BY p.ipress_code,p.import_id),
-   st AS (SELECT p.ipress_code,jsonb_object_agg(imp.kind,p.status) AS status FROM production_ipress p JOIN imp ON imp.id=p.import_id GROUP BY 1),
+   -- Estado por tabla en el rango: "reporto" si reportó algún mes; months = [meses con reporte, meses listada].
+   sk AS (SELECT p.ipress_code,imp.kind,CASE WHEN bool_or(p.status='reporto') THEN 'reporto' ELSE max(p.status) END AS status,
+     count(*) FILTER(WHERE p.status='reporto')::int AS reported,count(*)::int AS listed FROM production_ipress p JOIN imp ON imp.id=p.import_id GROUP BY 1,2),
+   st AS (SELECT ipress_code,jsonb_object_agg(kind,status) AS status,jsonb_object_agg(kind,jsonb_build_array(reported,listed)) AS months FROM sk GROUP BY 1),
    t AS (${allTotals}),
    va AS (SELECT ipress_code,jsonb_object_agg(kind,total) AS vals FROM (SELECT t.ipress_code,imp.kind,sum(t.total)::bigint AS total FROM t JOIN imp ON imp.id=t.import_id GROUP BY 1,2) x GROUP BY 1),
    bi AS (SELECT b.ipress_code,sum(partos) FILTER(WHERE tipo_parto=2) AS cesareas,sum(partos) FILTER(WHERE tipo_parto>0) AS typed FROM production_births b JOIN imp ON imp.id=b.import_id GROUP BY 1),
    ca AS (SELECT h.ipress_code,round(sum(h.camas)::numeric/nullif(count(DISTINCT imp.period) FILTER(WHERE h.camas IS NOT NULL),0),1)::float AS camas FROM production_hospital_services h JOIN imp ON imp.id=h.import_id GROUP BY 1),
    ac AS (SELECT ipress_code,sum(acreditaciones) AS acreditaciones FROM accreditation_facts_consolidated
           WHERE kind='mensual' AND filters_key=md5('{}'::jsonb::text) AND periodo BETWEEN $5 AND $6 GROUP BY 1)
-   SELECT ip.ipress_code AS code,ip.name,ip.sector,ip.categoria,ip.distrito,st.status,coalesce(va.vals,'{}'::jsonb) AS "values",
+   SELECT ip.ipress_code AS code,ip.name,ip.sector,ip.categoria,ip.distrito,coalesce(st.status,'{}'::jsonb) AS status,coalesce(st.months,'{}'::jsonb) AS months,coalesce(va.vals,'{}'::jsonb) AS "values",
     bi.cesareas::int,bi.typed::int AS partos_tipados,ca.camas,ac.acreditaciones::text
    FROM ip LEFT JOIN st USING(ipress_code) LEFT JOIN va USING(ipress_code) LEFT JOIN bi USING(ipress_code) LEFT JOIN ca USING(ipress_code) LEFT JOIN ac USING(ipress_code)
    ORDER BY coalesce((va.vals->>'B1')::bigint,(va.vals->>'B2')::bigint,0)+coalesce((va.vals->>'C1')::bigint,(va.vals->>'C2')::bigint,0) DESC,ip.name LIMIT 2000`,[from+'-01',to+'-01',region,(req.query.sector??'').slice(0,80),from,to]);
