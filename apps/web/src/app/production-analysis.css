@@ -43,18 +43,33 @@
 .macro-spark{height:56px;width:100%}
 .macro-kpi details summary{cursor:pointer;font-size:.8125rem}
 .prod-chart-tall{height:420px}
-/* Evolución hospitalaria (vista estratégica, D1/D2). */
-.hosp-evo .market-content>*{min-width:0}
-.hosp-insights{margin:0;padding-left:20px;display:grid;gap:4px;font-size:.9375rem;line-height:1.45}
-.hosp-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:8px}
-.hosp-tile{display:grid;gap:4px;padding:8px 12px;border:1px solid var(--mat-sys-outline-variant);border-radius:9px;min-width:0}
-.hosp-tile-head{display:grid;gap:0}
-.hosp-tile-head>span:first-child{font-weight:500}
-.hosp-tile-head strong{font-size:1.25rem;font-weight:500;font-variant-numeric:tabular-nums}
-.hosp-tile small{font-size:.8125rem;color:var(--mat-sys-on-surface-variant)}
-.hosp-spark{height:120px;width:100%}
-.hosp-details summary{cursor:pointer;font-size:.875rem;padding:4px 0}
-.hosp-table{border-collapse:collapse}
-.hosp-table th,.hosp-table td{padding:6px 10px;border-bottom:1px solid var(--mat-sys-outline-variant);text-align:left;font-weight:400}
-.hosp-table .number{text-align:right;font-variant-numeric:tabular-nums}
-.hosp-scroll{max-height:clamp(240px,40vh,480px)}
+/* Mercado hospitalario (D1/D2): bloques con pregunta, subtítulo con unidad y fuente, gráfico y datos. */
+.hosp-evo .market-content>*,.viz-grid>*{min-width:0}
+.hosp-evo .market-content{gap:20px}
+.viz-head h2{margin:0;font-size:1.25rem;font-weight:500}
+.viz-head p,.viz-sub{margin:2px 0 0;font-size:.875rem;color:var(--mat-sys-on-surface-variant)}
+.viz-findings{padding:12px 16px;border-radius:12px;background:var(--mat-sys-surface-container-low);border-left:4px solid var(--mat-sys-primary)}
+.viz-findings h3{margin:0 0 4px;font-size:.9375rem;font-weight:500}
+.viz-findings ul{margin:0;padding-left:20px;display:grid;gap:4px;font-size:.9375rem;line-height:1.45}
+.viz-kpis-wrap{container-type:inline-size;min-width:0}
+.viz-kpis{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+@container (min-width:640px){.viz-kpis{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@container (min-width:1320px){.viz-kpis{grid-template-columns:repeat(6,minmax(0,1fr))}}
+.viz-kpi{display:grid;align-content:start;gap:2px;padding:12px 14px;border:1px solid var(--mat-sys-outline-variant);border-radius:12px;min-width:0}
+.viz-kpi-label{font-size:.875rem;color:var(--mat-sys-on-surface-variant)}
+.viz-kpi-value{display:flex;align-items:baseline;gap:4px}
+.viz-kpi-value strong{font-size:1.75rem;font-weight:500;line-height:1.2;font-variant-numeric:tabular-nums}
+.viz-kpi-value span{font-size:.875rem;color:var(--mat-sys-on-surface-variant)}
+.viz-kpi-delta{font-size:.8125rem;font-variant-numeric:tabular-nums;color:var(--mat-sys-on-surface-variant)}
+.viz-kpi-delta>span{font-size:.625rem}
+.viz-kpi small{font-size:.75rem;color:var(--mat-sys-on-surface-variant)}
+.viz-spark{height:40px;width:100%}
+.viz-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:20px}
+@media(min-width:1100px){.viz-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.viz-grid-wide{grid-template-columns:minmax(0,3fr) minmax(0,2fr)}}
+.viz-block h3{margin:0;font-size:1rem;font-weight:500}
+.viz-chart{height:340px;width:100%;margin-top:8px}
+.viz-chart-sm{height:260px}
+.viz-data summary{cursor:pointer;font-size:.875rem;color:var(--mat-sys-primary);padding:4px 0;width:max-content}
+.viz-table{border-collapse:collapse}
+.viz-table th,.viz-table td{padding:6px 10px;border-bottom:1px solid var(--mat-sys-outline-variant);text-align:left;font-weight:400;white-space:nowrap}
+.viz-table thead th{font-weight:500}

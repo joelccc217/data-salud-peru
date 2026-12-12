@@ -58,3 +58,15 @@ html {
     row-item-outline-color: #e1e5e8
   ));
 }
+
+// Series categóricas de gráficos (sectores). Orden fijo validado para daltonismo (ΔE CVD ≥ 11,8 entre vecinos).
+// Tres de los cuatro quedan bajo 3:1 sobre blanco: los gráficos llevan etiquetas directas o tabla de datos.
+html {
+  --dsp-viz-1: #257de0;
+  --dsp-viz-2: #f47230;
+  --dsp-viz-3: #00b894;
+  --dsp-viz-4: #f2a600;
+  --dsp-viz-up: #257de0;
+  --dsp-viz-down: #ec4647;
+  --dsp-viz-muted: #9aa3a8;
+}
