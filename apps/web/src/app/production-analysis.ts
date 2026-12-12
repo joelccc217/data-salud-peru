@@ -21,6 +21,7 @@ import {UrlState} from './url-state';
 import {GlobalFilters} from './filters';
 import {ErrorNotice} from './error-notice';
 import {LoadingSkeleton} from './loading-skeleton';
+import {HospitalEvolution} from './hospital-evolution';
 
 type Kind='B1'|'B2'|'C1'|'C2'|'D1'|'D2'|'E'|'G';
 type Imp={kind:Kind;period:string;region_code:string;region:string;active:boolean};
@@ -60,7 +61,7 @@ const plain=(s:string)=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowe
 export function monthsBetween(from:string,to:string){const out:string[]=[];if(!from||!to)return out;let [y,m]=from.split('-').map(Number);const [ty,tm]=to.split('-').map(Number);
  while(y<ty||(y===ty&&m<=tm)){out.push(y+'-'+String(m).padStart(2,'0'));if(++m>12){m=1;y++;}}return out;}
 
-@Component({selector:'app-production-analysis',standalone:true,imports:[FormsModule,DecimalPipe,MatButtonModule,MatCardModule,MatFormFieldModule,MatSelectModule,MatTableModule,MatProgressBarModule,MatIconModule,MatButtonToggleModule,MatCheckboxModule,MatInputModule,NgxEchartsDirective,ErrorNotice,LoadingSkeleton],providers:[provideEchartsCore({echarts})],templateUrl:'./production-analysis.html',styleUrls:['./market.css','./production-analysis.css']})
+@Component({selector:'app-production-analysis',standalone:true,imports:[FormsModule,DecimalPipe,MatButtonModule,MatCardModule,MatFormFieldModule,MatSelectModule,MatTableModule,MatProgressBarModule,MatIconModule,MatButtonToggleModule,MatCheckboxModule,MatInputModule,NgxEchartsDirective,ErrorNotice,LoadingSkeleton,HospitalEvolution],providers:[provideEchartsCore({echarts})],templateUrl:'./production-analysis.html',styleUrls:['./market.css','./production-analysis.css']})
 export class ProductionAnalysis implements OnInit,OnDestroy{
  private http=inject(HttpClient);private url=inject(UrlState);private filters=inject(GlobalFilters);private alive=true;private seq=0;private detailSeq=0;
  services=services;ages=ageGroups;month=monthLabel;statusLabel=statusLabel;maxCompare=MAX_COMPARE;
