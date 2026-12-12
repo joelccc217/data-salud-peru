@@ -33,7 +33,7 @@ export class DataCenter implements OnInit{
  overview:any=null;imports:any[]=[];files:any[]=[];audit:any[]=[];selected:any=null;event:any=null;
  date=displayDate;from='';to='';appliedFrom='';appliedTo='';dateError='';
  error='';busy=false;search='';page=0;size=25;count=0;tab=0;
- importCols=['date','actor','scope','files','bytes','facts','active','actions'];fileCols=['kind','filename','bytes','hash','actions'];auditCols=['date','actor','action','result','details'];storageCols=['name','table_bytes','index_bytes','total_bytes'];
+ importCols=['date','actor','scope','files','bytes','facts','active','actions'];fileCols=['kind','filename','bytes','hash','actions'];auditCols=['date','actor','action','result','details'];storageCols=['name','share','table_bytes','index_bytes','total_bytes'];showAllTables=false;exporting=false;
  /** La pestaña activa vive en la URL (?pestana=...) para recargar o compartir sin perder la ubicación. */
  private destroy=inject(DestroyRef);
  readonly labels=['Resumen','Importaciones','Archivos originales','Auditoría','Almacenamiento','Nueva carga','Constructor de grupos','Subcoberturas mensuales','Producción SUSALUD','Acreditaciones de salud','Catálogos maestros','Series BCRP','Integraciones'];
@@ -47,6 +47,16 @@ export class DataCenter implements OnInit{
  applyDates(){const a=this.from?parseDate(this.from):'',b=this.to?parseDate(this.to):'';if(a===null||b===null||(a&&b&&a>b)){this.dateError='Usa DD-MM-AAAA y un rango válido.';return;}this.dateError='';this.appliedFrom=a;this.appliedTo=b;this.page=0;void this.loadAudit();}
  clearDates(){this.from='';this.to='';this.applyDates();}
  async reload(){this.busy=true;this.error='';try{const [o,i]=await Promise.all([firstValueFrom(this.http.get('/api/data-center/overview')),firstValueFrom(this.http.get<any[]>('/api/data-center/imports'))]);this.overview=o;this.imports=i;await this.loadAudit();}catch(e:any){this.error=e.error?.message??'No se pudo consultar el centro de datos';}finally{this.busy=false;}}
+ /** Tablas que pesan al menos 1 % (máx. 10) y una fila que agrupa el resto; la exportación JSON conserva el detalle. */
+ get storageRows(){const t:any[]=this.overview?.tables??[];const sum=t.reduce((a,r)=>a+Number(r.total_bytes),0)||1;
+  const rows=t.map(r=>({...r,share:Number(r.total_bytes)/sum}));if(this.showAllTables)return rows;
+  const main=rows.filter((r,i)=>i<10&&r.share>=0.01),rest=rows.slice(main.length);if(rest.length<2)return rows;
+  const add=(k:string)=>rest.reduce((a,r)=>a+Number(r[k]),0);
+  return [...main,{name:'Otras '+rest.length+' tablas',group:true,table_bytes:add('table_bytes'),index_bytes:add('index_bytes'),total_bytes:add('total_bytes'),share:add('total_bytes')/sum}];}
+ pct(v:number){return v>=0.1?(v*100).toFixed(0)+' %':v>=0.001?(v*100).toFixed(1)+' %':'<0,1 %';}
+ async exportJson(){this.exporting=true;try{const r=await firstValueFrom(this.http.get('/api/data-center/storage-export',{responseType:'blob',observe:'response'}));
+  const name=/filename="([^"]+)"/.exec(r.headers.get('Content-Disposition')??'')?.[1]??'almacenamiento.json';const url=URL.createObjectURL(r.body!);const a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
+  catch(e:any){this.error=e.error?.message??'No se pudo exportar el almacenamiento';}finally{this.exporting=false;}}
  async loadAudit(){try{const x=await firstValueFrom(this.http.get<{rows:any[];count:number}>('/api/data-center/audit',{params:new HttpParams().set('search',this.search).set('page',this.page).set('size',this.size).set('from',this.appliedFrom).set('to',this.appliedTo)}));this.audit=x.rows;this.count=x.count;}catch(e:any){this.error=e.error?.message??'No se pudo consultar auditoría';}}
  auditPage(e:PageEvent){this.page=e.pageIndex;this.size=e.pageSize;void this.loadAudit();}
  async showFiles(i:any){this.selected=i;this.files=[];try{this.files=await firstValueFrom(this.http.get<any[]>('/api/data-center/imports/'+i.id+'/files'));setTimeout(()=>document.getElementById('dc-files')?.scrollIntoView({behavior:'smooth',block:'start'}));}catch(e:any){this.error=e.error?.message??'No se pudo consultar archivos';}}
