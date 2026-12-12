@@ -155,4 +155,11 @@ table[mat-table] tr.market-selected:hover td { background: transparent; }
 .pc-target { color: var(--mat-sys-on-surface-variant); }
 .pc-section-title { margin: 8px 0 0; }
 .pc-section-title + .dc-note { margin: 0; }
+/* Carga de varios archivos: zona para soltar y estado de cada archivo. */
+.pi-drop { outline: 2px dashed transparent; outline-offset: -6px; transition: outline-color .15s; }
+.pi-drop.pi-dragging { outline-color: var(--mat-sys-primary); background: var(--mat-sys-surface-container-low); }
+.pi-state { font-weight: 500; }
+.pi-done { color: var(--mat-sys-primary); }
+.pi-error { color: var(--mat-sys-error); }
+.pi-skipped, .pi-waiting, .pi-queued { color: var(--mat-sys-on-surface-variant); }
 @media(max-width:599px) { .pc-grid .pc-kind { min-width: 0; } .pc-grid tbody .pc-kind span { display: none; } .pc-pct strong { font-size: 1.875rem; } }

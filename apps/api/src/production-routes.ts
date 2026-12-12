@@ -4,6 +4,8 @@ import {dataAuth,dataEvent,validId} from './data-center.js';
 import {parseProduction,parseRegions,summarize,departments,kindLabels,totalLabels,productionKinds,type ProductionKind,PRODUCTION_MAX_BYTES,PRODUCTION_PARSER_VERSION} from './production-parser.js';
 import {storeProduction} from './production-store.js';
 import {chapters,chapterSql} from './morbidity-routes.js';
+import {enqueue,getJob,stage,readStaged,dropStaged,validSha} from './production-jobs.js';
+import {createHash} from 'node:crypto';
 
 type UploadQuery={filename?:string;kind?:string;regions?:string;fingerprint?:string};
 const month=/^20\d{2}-(0[1-9]|1[0-2])$/;
@@ -28,7 +30,8 @@ export const d1=`sum(h.ingresos)::int AS ingresos,sum(h.egresos)::int AS egresos
 export function productionRoutes(app:FastifyInstance,db:pg.Pool){
  // El archivo viaja como bytes (sin base64) para no triplicar memoria con el .csv.gz nacional.
  app.addContentTypeParser(['application/gzip','application/octet-stream','text/csv'],{parseAs:'buffer',bodyLimit:PRODUCTION_MAX_BYTES},(_req,body,done)=>done(null,body));
- const options={bodyLimit:PRODUCTION_MAX_BYTES,config:{rateLimit:{max:6,timeWindow:'1 minute'}}};
+ // La cola procesa de a uno: el límite solo frena abusos, no las cargas de varios archivos.
+ const options={bodyLimit:PRODUCTION_MAX_BYTES,config:{rateLimit:{max:40,timeWindow:'1 minute'}}};
  const meta=(q:UploadQuery,body:unknown)=>({filename:String(q.filename??'').slice(0,240),kind:String(q.kind??'').slice(0,4),regions:String(q.regions??'').slice(0,200),bytes:Buffer.isBuffer(body)?body.length:0});
  const parse=async(q:UploadQuery,body:unknown)=>{
   if(!Buffer.isBuffer(body))throw new Error('Envía el archivo como application/octet-stream');
@@ -40,37 +43,58 @@ export function productionRoutes(app:FastifyInstance,db:pg.Pool){
   return {departments:Object.entries(departments).sort(([a],[b])=>a.localeCompare(b)).map(([code,name])=>({code,name})),defaultRegions:parseRegions(undefined),kinds:productionKinds.map(k=>({kind:k,label:kindLabels[k],totalLabel:totalLabels[k]})),maxBytes:PRODUCTION_MAX_BYTES};
  });
 
+ // Previsualizar e importar se encolan (de a uno, en segundo plano) y responden 202 con el trabajo; el navegador lo consulta
+ // en /api/produccion/jobs/:id. El archivo previsualizado queda en disco: importar no lo vuelve a subir.
  app.post<{Querystring:UploadQuery}>('/api/produccion/preview',options,async(req,reply)=>{
   const u=await dataAuth(db,req,reply,true);if(!u)return;
-  try{
-   const b=await parse(req.query,req.body);
-   const active=await db.query('SELECT region_code,file_sha256=$3 AND parser_version=$4 AS same FROM production_imports WHERE kind=$1 AND period=$2 AND active',[b.kind,b.period+'-01',b.sha256,PRODUCTION_PARSER_VERSION]);
-   const s=summarize(b);
-   await dataEvent(db,u,'previsualizar_produccion','exitoso',null,{...meta(req.query,req.body),kind:b.kind,period:b.period,regions:s.regions.map(r=>r.code),warnings:b.warnings});
-   const mine=active.rows.filter(r=>b.regions.has(r.region_code));
-   return {...s,replaces:mine.filter(r=>!r.same).map(r=>r.region_code),alreadyLoaded:mine.filter(r=>r.same).map(r=>r.region_code)};
-  }catch(e){
-   const message=e instanceof Error?e.message:'Archivo inválido';
-   await dataEvent(db,u,'previsualizar_produccion','rechazado',null,{...meta(req.query,req.body),message});
-   return reply.code(400).send({message});
-  }
+  if(!Buffer.isBuffer(req.body)||!req.body.length)return reply.code(400).send({message:'Envía el archivo como application/octet-stream'});
+  try{parseRegions(req.query.regions);}catch(e){return reply.code(400).send({message:(e as Error).message});}
+  const q={...req.query},body=req.body,sha=createHash('sha256').update(body).digest('hex');
+  await stage(sha,body);
+  const job=enqueue(u.id,'preview',String(q.filename??''),async()=>{
+   try{
+    const b=await parse(q,await readStaged(sha));
+    const active=await db.query('SELECT region_code,file_sha256=$3 AND parser_version=$4 AS same FROM production_imports WHERE kind=$1 AND period=$2 AND active',[b.kind,b.period+'-01',b.sha256,PRODUCTION_PARSER_VERSION]);
+    const s=summarize(b);
+    await dataEvent(db,u,'previsualizar_produccion','exitoso',null,{...meta(q,body),kind:b.kind,period:b.period,regions:s.regions.map(r=>r.code),warnings:b.warnings});
+    const mine=active.rows.filter(r=>b.regions.has(r.region_code));
+    return {...s,staged:sha,replaces:mine.filter(r=>!r.same).map(r=>r.region_code),alreadyLoaded:mine.filter(r=>r.same).map(r=>r.region_code)};
+   }catch(e){
+    await dropStaged(sha);
+    await dataEvent(db,u,'previsualizar_produccion','rechazado',null,{...meta(q,body),message:e instanceof Error?e.message:'Archivo inválido'});
+    throw e;
+   }
+  });
+  return reply.code(202).send({job:job.id});
  });
 
- app.post<{Querystring:UploadQuery}>('/api/produccion/import',options,async(req,reply)=>{
+ app.post<{Querystring:UploadQuery&{staged?:string}}>('/api/produccion/import',options,async(req,reply)=>{
   const u=await dataAuth(db,req,reply,true);if(!u)return;
-  let b:Awaited<ReturnType<typeof parseProduction>>;
-  try{b=await parse(req.query,req.body);}catch(e){const message=e instanceof Error?e.message:'Archivo inválido';await dataEvent(db,u,'importar_produccion','rechazado',null,{...meta(req.query,req.body),message});return reply.code(400).send({message});}
-  if(req.query.fingerprint!==b.fingerprint)return reply.code(400).send({message:'Primero previsualiza el archivo con la misma región'});
-  const c=await db.connect();
-  try{
-   await c.query('BEGIN');
-   const r=await storeProduction(c,b,u.id);
-   await c.query("INSERT INTO audit_logs(user_id,action) VALUES($1,'import_produccion')",[u.id]);
-   await c.query('INSERT INTO data_events(user_id,actor,source,action,result,details) VALUES($1,$2,$3,$4,$5,$6)',[u.id,u.email,SOURCE,'importar_produccion',r.imports.length?'exitoso':'duplicado',JSON.stringify({...meta(req.query,req.body),kind:b.kind,period:b.period,...r,warnings:b.warnings})]);
-   await c.query('COMMIT');
-   if(!r.imports.length)return reply.code(409).send({message:'Este archivo ya está cargado para las regiones elegidas',...r});
-   return r;
-  }catch(e){await c.query('ROLLBACK');throw e;}finally{c.release();}
+  const q={...req.query};
+  if(!validSha(q.staged))return reply.code(400).send({message:'Primero previsualiza el archivo'});
+  const job=enqueue(u.id,'import',String(q.filename??''),async()=>{
+   const original=await readStaged(q.staged!);
+   let b:Awaited<ReturnType<typeof parseProduction>>;
+   try{b=await parse(q,original);}catch(e){await dataEvent(db,u,'importar_produccion','rechazado',null,{...meta(q,original),message:e instanceof Error?e.message:'Archivo inválido'});throw e;}
+   if(q.fingerprint!==b.fingerprint)throw new Error('Primero previsualiza el archivo con la misma región');
+   const c=await db.connect();let r:Awaited<ReturnType<typeof storeProduction>>;
+   try{
+    await c.query('BEGIN');
+    r=await storeProduction(c,b,u.id);
+    await c.query("INSERT INTO audit_logs(user_id,action) VALUES($1,'import_produccion')",[u.id]);
+    await c.query('INSERT INTO data_events(user_id,actor,source,action,result,details) VALUES($1,$2,$3,$4,$5,$6)',[u.id,u.email,SOURCE,'importar_produccion',r.imports.length?'exitoso':'duplicado',JSON.stringify({...meta(q,original),kind:b.kind,period:b.period,...r,warnings:b.warnings})]);
+    await c.query('COMMIT');
+   }catch(e){await c.query('ROLLBACK');throw e;}finally{c.release();}
+   await dropStaged(q.staged!);
+   return {kind:b.kind,period:b.period,...r};
+  });
+  return reply.code(202).send({job:job.id});
+ });
+
+ app.get<{Params:{id:string}}>('/api/produccion/jobs/:id',async(req,reply)=>{
+  const u=await dataAuth(db,req,reply,true);if(!u)return;
+  const j=getJob(req.params.id,u.id);
+  return j??reply.code(404).send({message:'El trabajo ya no existe (el servidor se reinició o expiró). Vuelve a elegir el archivo.'});
  });
 
  // Mi IPRESS (organización): la marca la vista estratégica. El nombre oficial sale de la producción cargada.

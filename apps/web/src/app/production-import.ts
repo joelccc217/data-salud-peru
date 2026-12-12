@@ -1,5 +1,5 @@
-import {Component,ElementRef,OnInit,ViewChild,inject} from '@angular/core';
-import {HttpClient,HttpParams} from '@angular/common/http';
+import {Component,ElementRef,OnInit,ViewChild,computed,effect,inject,signal,untracked} from '@angular/core';
+import {HttpClient} from '@angular/common/http';
 import {FormsModule} from '@angular/forms';
 import {DatePipe,DecimalPipe} from '@angular/common';
 import {firstValueFrom} from 'rxjs';
@@ -12,48 +12,58 @@ import {MatTableModule} from '@angular/material/table';
 import {MatProgressBarModule} from '@angular/material/progress-bar';
 import {MatExpansionModule} from '@angular/material/expansion';
 import {monthLabel} from './date-format';
+import {MatIconModule} from '@angular/material/icon';
 import {ProductionCoverage,type Target} from './production-coverage';
+import {ProductionUploads,type Upload} from './production-uploads';
 type Config={departments:{code:string;name:string}[];defaultRegions:string[];kinds:{kind:string;label:string;totalLabel:string}[];maxBytes:number};
-type Region={code:string;name:string;rows:number;facts:number;total:number;warnings:string[];ipress:number;reported:number;ne0001:number;ne0002:number;private:number};
-type Preview={kind:string;label:string;totalLabel:string;period:string;filename:string;bytes:number;rowsRead:number;rowsMatched:number;warnings:string[];fingerprint:string;regions:Region[];replaces:string[];alreadyLoaded:string[]};
-@Component({selector:'app-production-import',standalone:true,imports:[FormsModule,DatePipe,DecimalPipe,MatButtonModule,MatCardModule,MatFormFieldModule,MatInputModule,MatSelectModule,MatTableModule,MatProgressBarModule,MatExpansionModule,ProductionCoverage],templateUrl:'./production-import.html'})
+@Component({selector:'app-production-import',standalone:true,imports:[FormsModule,DatePipe,DecimalPipe,MatButtonModule,MatCardModule,MatFormFieldModule,MatInputModule,MatSelectModule,MatTableModule,MatProgressBarModule,MatExpansionModule,MatIconModule,ProductionCoverage],templateUrl:'./production-import.html'})
 export class ProductionImport implements OnInit{
- private http=inject(HttpClient);
- config:Config|null=null;regions:string[]=['16'];kind='';file:File|null=null;preview:Preview|null=null;history:any[]=[];
+ private http=inject(HttpClient);readonly uploads=inject(ProductionUploads);
+ config:Config|null=null;regions:string[]=['16'];kind='';history:any[]=[];
  @ViewChild('coverage') coverage?:ProductionCoverage;@ViewChild('inputFile') inputFile?:ElementRef<HTMLInputElement>;@ViewChild('form',{read:ElementRef}) form?:ElementRef<HTMLElement>;
  target:Target|null=null;
- busy=false;error='';message='';deactivating='';reason='';monthLabel=monthLabel;
- regionCols=['region','ipress','status','facts','total'];cols=['period','kind','region','total','ipress','file','date','active','actions'];
+ busy=false;error='';deactivating='';reason='';monthLabel=monthLabel;dragging=false;
+ /** Archivo cuyo detalle se muestra: el elegido o, si hay uno solo, ese. */
+ readonly selectedId=signal<number|null>(null);
+ readonly selected=computed(()=>{const l=this.uploads.items();return l.find(i=>i.id===this.selectedId())??(l.length===1?l[0]:undefined);});
+ readonly counts=computed(()=>{const l=this.uploads.items();return {total:l.length,done:l.filter(i=>i.status==='done').length,ready:l.filter(i=>i.status==='ready').length};});
+ regionCols=['region','ipress','status','facts','total'];queueCols=['file','detected','total','state','actions'];cols=['period','kind','region','total','ipress','file','date','active','actions'];
+ constructor(){
+  // Cada corte importado (aunque el usuario haya ido a otra pantalla y vuelto) refresca matriz e historial sin F5.
+  effect(()=>{const v=this.uploads.version();if(!v||!this.config)return;untracked(()=>{const y=this.uploads.lastYear();if(y&&this.coverage&&this.coverage.year!==y)this.coverage.year=y;this.loadHistory();});});
+ }
  async ngOnInit(){try{this.config=await firstValueFrom(this.http.get<Config>('/api/produccion/config'));this.regions=this.config.defaultRegions;await this.loadHistory();}catch(e:any){this.error=e.error?.message??'No se pudo consultar la configuración';}}
  get allRegions(){return !!this.config&&this.regions.length===this.config.departments.length;}
  kindLabel(k:string){return this.config?.kinds.find(x=>x.kind===k)?.label??'';}
  totalLabel(k:string){return this.config?.kinds.find(x=>x.kind===k)?.totalLabel??'';}
  regionNames(codes:string[]){return codes.map(c=>this.config?.departments.find(d=>d.code===c)?.name??c).join(', ');}
- // Elegir archivo ya previsualiza: un clic menos.
- choose(e:Event){this.file=(e.target as HTMLInputElement).files?.[0]??null;this.invalidate();if(this.file&&this.regions.length)this.inspect();}
+ // Elegir o soltar archivos ya los previsualiza (uno o varios): no hay botón intermedio.
+ choose(e:Event){const i=e.target as HTMLInputElement;this.add([...i.files??[]]);i.value='';}
+ drop(e:DragEvent){e.preventDefault();this.dragging=false;this.add([...e.dataTransfer?.files??[]]);}
+ private add(files:File[]){
+  if(!files.length)return;if(!this.regions.length){this.error='Elige al menos una región';return;}this.error='';
+  const t=this.target;this.uploads.add(files,this.regions,this.kind,t?{kind:t.kind,period:t.period}:undefined);
+  this.target=null;this.selectedId.set(null);
+ }
  /** Celda faltante de la matriz: fija tipo, región y mes esperado, y abre el selector de archivo en el mismo clic. */
  prepare(t:Target){
-  this.target=t;this.kind=t.kind;this.regions=[t.region];this.file=null;this.invalidate();this.error='';
+  this.target=t;this.kind=t.kind;this.regions=[t.region];this.error='';
   this.form?.nativeElement.scrollIntoView({behavior:'smooth',block:'start'});
   const i=this.inputFile?.nativeElement;if(i){i.value='';i.click();}
  }
- invalidate(){this.preview=null;this.message='';}
- all(){this.regions=this.config?.departments.map(d=>d.code)??[];this.invalidate();}
- private params(){let p=new HttpParams().set('filename',this.file!.name).set('regions',this.regions.join(','));if(this.kind)p=p.set('kind',this.kind);return p;}
- async inspect(){
-  if(!this.file||!this.regions.length)return;this.busy=true;this.error='';this.preview=null;
-  try{if(this.config&&this.file.size>this.config.maxBytes)throw new Error('El archivo supera el máximo permitido; usa el .csv.gz original o la importación por terminal.');
-   this.preview=await firstValueFrom(this.http.post<Preview>('/api/produccion/preview',this.file,{params:this.params(),headers:{'Content-Type':'application/octet-stream'}}));}
-  catch(e:any){this.error=e.error?.message??e.message??'No se pudo leer el archivo';}finally{this.busy=false;}
+ all(){this.regions=this.config?.departments.map(d=>d.code)??[];}
+ status(u:Upload){
+  switch(u.status){
+   case 'waiting':return 'En espera';case 'uploading':return 'Subiendo';
+   case 'analyzing':return u.ahead?`Analizando (${u.ahead} antes en el servidor)`:'Analizando';
+   case 'ready':return 'Listo para importar';case 'queued':return 'En cola para importar';
+   case 'importing':return u.ahead?`Importando (${u.ahead} antes en el servidor)`:'Importando';
+   case 'done':return 'Importado';case 'skipped':return 'Omitido';default:return 'Error';
+  }
  }
- async save(){
-  if(!this.preview||!this.file)return;this.busy=true;this.error='';
-  try{const r=await firstValueFrom(this.http.post<{imports:{region:string}[];skipped:{region:string}[]}>('/api/produccion/import',this.file,{params:this.params().set('fingerprint',this.preview.fingerprint),headers:{'Content-Type':'application/octet-stream'}}));
-   this.message=`Importado: ${r.imports.map(i=>i.region).join(', ')}.`+(r.skipped.length?` Ya estaban cargados: ${r.skipped.map(s=>s.region).join(', ')}.`:'');
-   this.file=null;this.preview=null;this.target=null;await this.loadHistory();}
-  catch(e:any){this.error=e.error?.message??'No se pudo importar';}finally{this.busy=false;}
- }
- async loadHistory(){this.history=await firstValueFrom(this.http.get<any[]>('/api/produccion/imports'));this.coverage?.load();}
+ mismatch(u:Upload){const p=u.preview,x=u.expected;return !!(p&&x&&(x.kind!==p.kind||x.period!==p.period));}
+ total(u:Upload){return u.preview?.regions.reduce((a,r)=>a+r.total,0)??null;}
+ async loadHistory(){try{this.history=await firstValueFrom(this.http.get<any[]>('/api/produccion/imports'));}catch(e:any){this.error=e.error?.message??'No se pudo consultar el historial';}this.coverage?.load();}
  async setActive(h:any,active:boolean){
   this.busy=true;this.error='';
   try{await firstValueFrom(this.http.post('/api/produccion/imports/'+h.id+'/status',{active,reason:active?'Restaurado desde Centro de datos':this.reason.trim()}));this.deactivating='';await this.loadHistory();}

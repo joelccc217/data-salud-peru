@@ -19,6 +19,8 @@ export type Target={kind:string;period:string;region:string};
 const MONTHS=['Ene','Feb','Mar','Abr','May','Jun','Jul','Ago','Sep','Oct','Nov','Dic'];
 /** SUSALUD publica la producción con unos dos meses de rezago: lo posterior se marca como aún no publicado. */
 const LAG=2;
+/** Años ofrecidos aunque no tengan cortes: permite empezar a cargar años anteriores (SUSALUD publica desde años atrás). */
+const FIRST_YEAR=2020;
 function shift(ym:string,n:number){const [y,m]=ym.split('-').map(Number),d=new Date(Date.UTC(y,m-1+n,1));return d.toISOString().slice(0,7);}
 
 /**
@@ -42,7 +44,8 @@ export class ProductionCoverage implements OnChanges{
  async load(){
   this.loading=true;this.error='';
   try{this.data=await firstValueFrom(this.http.get<Coverage>('/api/produccion/cobertura',{params:new HttpParams().set('year',this.year)}));
-   this.years=[...new Set([new Date().getFullYear(),this.year,...this.data.years])].sort((a,b)=>b-a);this.build();}
+   const now=new Date().getFullYear();
+   this.years=[...new Set([...Array.from({length:now-FIRST_YEAR+1},(_,i)=>now-i),this.year,...this.data.years])].sort((a,b)=>b-a);this.build();}
   catch(e:any){this.error=e.error?.message??'No se pudo consultar el avance de carga';}finally{this.loading=false;}
  }
  private build(){
