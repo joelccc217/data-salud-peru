@@ -1,0 +1,50 @@
+<div class="market-content">
+@if(error()){<app-error-notice [message]="error()" [busy]="busy()" (retry)="load()"/>}
+<mat-card appearance="outlined"><mat-card-content class="market-content">
+<div class="market-pane-head"><h3>Conectar Hermes Agent</h3></div>
+<p>Hermes consulta los datos de la app (indicadores, fichas IPRESS, producción, morbilidad y series BCRP) mediante MCP. La clave solo permite leer: no carga, edita ni borra nada.</p>
+<form class="users-form" (ngSubmit)="create()">
+<mat-form-field appearance="outline"><mat-label>Nombre de la clave</mat-label><input matInput name="name" [(ngModel)]="name" required minlength="2" maxlength="80" autocomplete="off"></mat-form-field>
+<button mat-flat-button type="submit" [disabled]="saving()||name.trim().length<2"><mat-icon>vpn_key</mat-icon>{{saving()?'Creando...':'Crear clave'}}</button>
+</form>
+@if(issued();as s){<div class="users-issued" role="status">
+<span>Clave <code>{{s}}</code></span>
+<button mat-stroked-button type="button" (click)="copy(s)"><mat-icon>content_copy</mat-icon>Copiar clave</button>
+<small>Guárdala ahora: no se volverá a mostrar.</small></div>}
+<p>1. Guarda la clave en <code>~/.hermes/.env</code> como <code>DATA_SALUD_API_KEY=…</code><br>2. Agrega esto a <code>~/.hermes/config.yaml</code> y ejecuta <code>/reload mcp</code> en Hermes:</p>
+<pre class="keys-config">{{config()}}</pre>
+<div><button mat-stroked-button type="button" (click)="copy(config())"><mat-icon>content_copy</mat-icon>Copiar configuración</button></div>
+@if(notice()){<p class="market-note" role="status">{{notice()}}</p>}
+</mat-card-content></mat-card>
+<mat-card appearance="outlined"><mat-card-content class="market-content">
+<div class="market-pane-head"><h3>Avisos a Hermes</h3></div>
+<p>La app avisa a Hermes cuando se carga un archivo, se activa o desactiva un corte, o falla la actualización de una serie BCRP. Hermes analiza el evento y te escribe (por ejemplo, por Telegram).</p>
+<form class="users-form keys-hook" (ngSubmit)="saveHook()">
+<mat-form-field appearance="outline"><mat-label>URL del webhook de Hermes</mat-label><input matInput name="hurl" [(ngModel)]="hookForm.url" placeholder="https://hermes.midominio.pe/webhooks/data-salud" required maxlength="500" autocomplete="off">
+<mat-hint>Debe ser accesible desde el servidor de la app</mat-hint></mat-form-field>
+<mat-form-field appearance="outline"><mat-label>Secreto (opcional)</mat-label><input matInput name="hsecret" [(ngModel)]="hookForm.secret" maxlength="200" autocomplete="off">
+<mat-hint>{{hook().config?'Vacío: se mantiene el actual':'Vacío: se genera uno'}}</mat-hint></mat-form-field>
+<div class="users-actions keys-row"><mat-slide-toggle name="henabled" [(ngModel)]="hookForm.enabled">Avisos activos</mat-slide-toggle><button mat-flat-button type="submit" [disabled]="hookBusy()||hookForm.url.trim().length<8"><mat-icon>save</mat-icon>Guardar</button>
+<button mat-stroked-button type="button" (click)="testHook()" [disabled]="hookBusy()||!hook().config"><mat-icon>send</mat-icon>Enviar prueba</button></div>
+</form>
+@if(hookMsg()){<p class="market-note" role="status">{{hookMsg()}}</p>}
+@if(hookSecret();as s){<div class="users-issued" role="status"><span>Secreto del webhook <code>{{s}}</code></span>
+<button mat-stroked-button type="button" (click)="copy(route(s))"><mat-icon>content_copy</mat-icon>Copiar ruta para Hermes</button><small>No se volverá a mostrar.</small></div>}
+<p>En <code>~/.hermes/config.yaml</code>, con el mismo secreto (o crea la ruta con <code>hermes webhook subscribe data-salud</code>):</p>
+<pre class="keys-config">{{route()}}</pre>
+<div><button mat-stroked-button type="button" (click)="copy(route())"><mat-icon>content_copy</mat-icon>Copiar ruta</button></div>
+@if(hook().deliveries.length){<div class="users-table-wrap"><table class="home-table">
+<thead><tr><th>Fecha</th><th>Evento</th><th>Estado</th><th>Intentos</th><th>Detalle</th></tr></thead>
+<tbody>@for(d of hook().deliveries;track d.event_key){<tr><td>{{when(d.updated_at)}}</td><td>{{d.event_type}}</td><td>{{d.status==='ok'?'Entregado':'Error'}}</td><td>{{d.attempts}}</td><td>{{d.last_error??d.http_status}}</td></tr>}</tbody></table></div>}
+</mat-card-content></mat-card>
+<mat-card appearance="outlined"><mat-card-content class="market-content">
+<div class="market-pane-head"><h3>Claves emitidas</h3></div>
+<div class="users-table-wrap" [attr.aria-busy]="busy()"><table class="home-table">
+<thead><tr><th>Nombre</th><th>Inicio</th><th>Creada por</th><th>Creada</th><th>Último uso</th><th>Estado</th><th>Acciones</th></tr></thead>
+<tbody>@for(k of keys();track k.id){<tr [class.users-muted]="!!k.revoked_at">
+<td>{{k.name}}</td><td><code>{{k.prefix}}…</code></td><td>{{k.created_by}}</td><td>{{when(k.created_at)}}</td><td>{{when(k.last_used_at)}}</td>
+<td>{{k.revoked_at?'Revocada '+when(k.revoked_at):'Activa'}}</td>
+<td>@if(!k.revoked_at){<button mat-button type="button" (click)="revoke(k)"><mat-icon>block</mat-icon>Revocar</button>}</td>
+</tr>}@empty{<tr><td colspan="7">@if(busy()){Cargando...}@else{Aún no hay claves.}</td></tr>}</tbody></table></div>
+</mat-card-content></mat-card>
+</div>

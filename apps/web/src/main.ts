@@ -71,7 +71,7 @@ class App implements OnInit {
  readonly dcGroups=[
  {label:'Gestión',items:[{key:'resumen',label:'Resumen'},{key:'importaciones',label:'Importaciones y archivos'},{key:'nueva-carga',label:'Nueva carga'}]},
  {label:'Fuentes y clasificación',items:[{key:'fuentes',label:'Acreditaciones'},{key:'subcoberturas',label:'Subcoberturas'},{key:'produccion',label:'Producción SUSALUD'},{key:'catalogos',label:'Catálogos maestros'},{key:'grupos',label:'Constructor de grupos'},{key:'bcrp',label:'Series BCRP'}]},
- {label:'Control',items:[{key:'auditoria',label:'Auditoría'}]}];
+ {label:'Control',items:[{key:'auditoria',label:'Auditoría'},{key:'integraciones',label:'Integraciones (Hermes)'}]}];
  dcHref(key:string){return '/centro-datos'+(key==='resumen'?'':'?pestana='+key);}
  dcActive(key:string){const k=this.url.params().get('pestana')||'resumen';return ({archivos:'importaciones',almacenamiento:'resumen'} as Record<string,string>)[k]===key||k===key;}
  followDc(e:MouseEvent,key:string){this.url.follow(e,this.dcHref(key));}
