@@ -1,0 +1,29 @@
+<section class="pc" aria-labelledby="pc-title">
+<div class="pc-head">
+ <div class="pc-score">
+  <h2 id="pc-title">Avance de carga {{year}} · {{regionName}}</h2>
+  <div class="pc-pct"><strong>{{pct}} %</strong><span><b>{{done}}</b> de {{due}} meses cargados · faltan <b>{{due-done}}</b></span></div>
+  <mat-progress-bar mode="determinate" [value]="pct" aria-label="Avance total de carga"/>
+  <small class="dc-note">Rango: Ene {{year}} – Dic {{year}}. Se cuenta hasta {{label(published)}}, último mes publicado por SUSALUD (estimado con el último corte cargado y dos meses de rezago).</small>
+ </div>
+ <div class="pc-filters">
+  <mat-form-field appearance="outline" subscriptSizing="dynamic"><mat-label>Año</mat-label><mat-select [(ngModel)]="year" (selectionChange)="load()">@for(y of years;track y){<mat-option [value]="y">{{y}}</mat-option>}</mat-select></mat-form-field>
+  <mat-form-field appearance="outline" subscriptSizing="dynamic"><mat-label>Región</mat-label><mat-select [ngModel]="region" (ngModelChange)="setRegion($event)">@for(r of regions;track r.code){<mat-option [value]="r.code">{{r.name}}</mat-option>}</mat-select></mat-form-field>
+ </div>
+</div>
+@if(error){<p role="alert" class="error-message">{{error}}</p>}
+<div class="pc-legend" aria-hidden="true"><span><i class="pc-cell pc-ok"><mat-icon>check</mat-icon></i>Cargado</span><span><i class="pc-cell pc-miss"><mat-icon>upload</mat-icon></i>Falta (clic para cargar)</span><span><i class="pc-cell pc-future"></i>Aún no publicado</span></div>
+<div class="table-scroll pc-scroll" tabindex="0" role="region" aria-label="Meses cargados por tabla" [class.is-refreshing]="loading">
+<table class="pc-grid">
+<thead><tr><th scope="col" class="pc-kind">Tabla</th>@for(c of columns;track c.period){<th scope="col" [class.pc-col-future]="c.state==='future'">{{months[$index]}}</th>}<th scope="col" class="pc-prog">Avance</th></tr></thead>
+<tbody>@for(r of rows;track r.kind.kind){<tr>
+ <th scope="row" class="pc-kind" [title]="r.kind.label"><b>{{r.kind.kind}}</b> <span>{{r.kind.label}}</span></th>
+ @for(c of r.cells;track c.period){<td>@switch(c.state){
+  @case('ok'){<span class="pc-cell pc-ok" role="img" [attr.aria-label]="title(r,c)" [title]="title(r,c)"><mat-icon>check</mat-icon></span>}
+  @case('miss'){<button type="button" class="pc-cell pc-miss" [disabled]="disabled" (click)="pick(r.kind.kind,c.period)" [attr.aria-label]="title(r,c)" [title]="title(r,c)"><mat-icon>upload</mat-icon></button>}
+  @default{<span class="pc-cell pc-future" role="img" [attr.aria-label]="title(r,c)" [title]="title(r,c)"></span>}}</td>}
+ <td class="pc-prog"><div class="dc-share"><span class="number">{{r.done}}/{{r.due}}</span><div class="dc-bar" aria-hidden="true"><span [style.width.%]="r.pct"></span></div><span class="number">{{r.pct}} %</span></div></td>
+</tr>}</tbody>
+<tfoot><tr><th scope="row" class="pc-kind">Tablas cargadas</th>@for(c of columns;track c.period){<td class="pc-sum" [class.pc-sum-ok]="c.state==='ok'" [class.pc-col-future]="c.state==='future'">@if(c.state==='future'){—}@else{{{c.done}}/{{c.due}}}</td>}<td class="pc-prog"><div class="dc-share"><span class="number">{{done}}/{{due}}</span><div class="dc-bar" aria-hidden="true"><span [style.width.%]="pct"></span></div><span class="number">{{pct}} %</span></div></td></tr></tfoot>
+</table></div>
+</section>
