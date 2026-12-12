@@ -2,20 +2,30 @@ import {Component,Input,OnChanges,OnDestroy,inject} from '@angular/core';
 import {HttpClient,HttpParams} from '@angular/common/http';
 import {NgTemplateOutlet} from '@angular/common';
 import {firstValueFrom} from 'rxjs';
+import {FormsModule} from '@angular/forms';
+import {MatButtonModule} from '@angular/material/button';
 import {MatCardModule} from '@angular/material/card';
+import {MatFormFieldModule} from '@angular/material/form-field';
+import {MatSelectModule} from '@angular/material/select';
+import {MatIconModule} from '@angular/material/icon';
 import {MatProgressBarModule} from '@angular/material/progress-bar';
 import {NgxEchartsDirective,provideEchartsCore} from 'ngx-echarts';
 import type {EChartsCoreOption} from 'echarts/core';
 import {echarts,token} from './charts';
 import {monthLabel} from './date-format';
 import {ErrorNotice} from './error-notice';
+import {UrlState} from './url-state';
 
 type Sector='privado'|'minsa'|'essalud'|'otros';
-type D1={period:string;sector:Sector|null;egresos:number|null;camas:number|null;ocupacion:number|null;permanencia:number|null;libres:number|null};
+type D1={period:string;sector:Sector|null;egresos:number|null;camas:number|null;ocupacion:number|null;permanencia:number|null;libres:number|null;pacientes_dia:number|null;camas_con_dato:number|null};
+type Filters={provincia:string;sector:string;categoria:string;servicio:string;capitulo:string};
 type Market={periods:{D1:string[];D2:string[]};windows:{recent:string[];previous:string[]};chapterNames:Record<string,string>;
  d1:D1[];d2:{period:string;sector:Sector;egresos:number}[];coverage:{kind:'D1'|'D2';period:string;listed:number;reported:number}[];
  chapters:{period:string;code:string;egresos:number}[];diagnoses:{code:string;name:string|null;chapter:string;total:number;recent:number|null;previous:number|null}[];
- demography:{grupo_edad:number;recent:number|null;previous:number|null}[]};
+ demography:{grupo_edad:number;recent:number|null;previous:number|null}[];
+ services:(D1&{code:string;name:string})[];ipressShare:{period:string;code:string;egresos:number}[];provinces:{provincia:string;egresos:number|null;months:number|null;camas:number|null;ocupacion:number|null}[];
+ options:{provincias:string[];categorias:string[];servicios:{code:string;name:string}[]}};
+type Answer={key:string;question:string;answer:string;tone:'up'|'down'|'neutral';detail:string;method:string;chart:EChartsCoreOption;height:number;table:Table};
 type Tile={label:string;value:string;unit:string;delta:string;trend:'up'|'down'|'flat'|'';foot:string;spark:EChartsCoreOption};
 type Table={caption:string;head:string[];rows:string[][]};
 type Ink={text:string;muted:string;grid:string;surface:string;gray:string;up:string;down:string};
@@ -31,16 +41,24 @@ const pct=(a:number|null,b:number|null)=>a===null||b===null||b<=0?null:100*(a-b)
 const emptyTable=():Table=>({caption:'',head:[],rows:[]});
 
 /** Mercado hospitalario de la región (D1 + D2): volumen, capacidad, estacionalidad y diagnósticos que cambian. No compara IPRESS. */
-@Component({selector:'app-hospital-evolution',standalone:true,imports:[NgTemplateOutlet,MatCardModule,MatProgressBarModule,NgxEchartsDirective,ErrorNotice],providers:[provideEchartsCore({echarts})],
+@Component({selector:'app-hospital-evolution',standalone:true,imports:[NgTemplateOutlet,FormsModule,MatButtonModule,MatFormFieldModule,MatSelectModule,MatIconModule,MatCardModule,MatProgressBarModule,NgxEchartsDirective,ErrorNotice],providers:[provideEchartsCore({echarts})],
  templateUrl:'./hospital-evolution.html',styles:[':host{display:block;min-width:0;max-width:100%}'],styleUrls:['./market.css','./production-analysis.css']})
 export class HospitalEvolution implements OnChanges,OnDestroy{
- private http=inject(HttpClient);private seq=0;
+ private http=inject(HttpClient);private url=inject(UrlState);private seq=0;
+ /** Filtros de la sección (URL: hprov, hsec, hcat, hsvc, hcap). Se aplican al elegir, sin botón. */
+ filters:Filters=this.readFilters();sectors=sectors;
+ answers:Answer[]=[];
  @Input() region='';@Input() regionName='';@Input() from='';@Input() to='';
  data:Market|null=null;busy=false;error='';month=monthLabel;
  tiles:Tile[]=[];findings:string[]=[];
  volumeChart:EChartsCoreOption={};occupancyChart:EChartsCoreOption={};heatChart:EChartsCoreOption={};changeChart:EChartsCoreOption={};ageChart:EChartsCoreOption={};
  heatHeight=320;changeHeight=420;
  tables:Record<'volume'|'occupancy'|'heat'|'change'|'age',Table>={volume:emptyTable(),occupancy:emptyTable(),heat:emptyTable(),change:emptyTable(),age:emptyTable()};
+ get activeFilters(){return Object.values(this.filters).filter(Boolean).length;}
+ get chapterOptions(){return Object.entries(this.data?.chapterNames??{}).map(([code,name])=>({code,name}));}
+ private readFilters():Filters{const q=this.url.params();return {provincia:q.get('hprov')??'',sector:q.get('hsec')??'',categoria:q.get('hcat')??'',servicio:q.get('hsvc')??'',capitulo:q.get('hcap')??''};}
+ setFilter(){this.url.patch({hprov:this.filters.provincia,hsec:this.filters.sector,hcat:this.filters.categoria,hsvc:this.filters.servicio,hcap:this.filters.capitulo});void this.load();}
+ clearFilters(){this.filters={provincia:'',sector:'',categoria:'',servicio:'',capitulo:''};this.setFilter();}
  get d1Months(){return this.data?.periods.D1??[];}
  get d2Months(){return this.data?.periods.D2??[];}
  get hasWindows(){return !!this.data?.windows.recent.length;}
@@ -49,7 +67,8 @@ export class HospitalEvolution implements OnChanges,OnDestroy{
  ngOnDestroy(){this.seq++;}
  async load(){
   const seq=++this.seq;this.busy=true;this.error='';
-  const p=new HttpParams().set('from',this.from).set('to',this.to).set('region',this.region);
+  let p=new HttpParams().set('from',this.from).set('to',this.to).set('region',this.region);
+  for(const [k,v] of Object.entries(this.filters))if(v)p=p.set(k,v);
   try{const d=await firstValueFrom(this.http.get<Market>('/api/produccion/mercado-hospitalario',{params:p}));if(seq!==this.seq)return;this.data=d;this.build();}
   catch(e:any){if(seq===this.seq)this.error=e.error?.message??'No se pudo calcular el mercado hospitalario.';}
   finally{if(seq===this.seq)this.busy=false;}
@@ -132,6 +151,7 @@ export class HospitalEvolution implements OnChanges,OnDestroy{
     {name:'Ahora',type:'bar',barMaxWidth:14,itemStyle:{color:'#1757ac',borderRadius:[0,4,4,0]},data:age.map(a=>a.now),label:{show:true,position:'right',color:ink.text,fontSize:12,formatter:(p:any)=>nf(p.value,1)+' %'}}]}:{};
   this.tables.age={caption:'% de egresos por tramo de edad ('+this.windowText+')',head:['Edad','Antes','Ahora'],rows:age.map(a=>[a.b,a.prev===null?'—':nf(a.prev,1)+' %',a.now===null?'—':nf(a.now,1)+' %'])};
   this.findings=this.buildFindings(occ);
+  this.answers=this.buildAnswers(ink,narrow);
  }
 
  /** Fila de indicadores: valor del último mes con dato, variación frente al mes anterior con dato y minigráfico del rango. */
@@ -154,7 +174,7 @@ export class HospitalEvolution implements OnChanges,OnDestroy{
   tile('Camas',this.d1Months,this.d1(null,'camas'),'camas',0,'abs','todos los sectores');
   tile('Ocupación de camas',this.d1Months,this.d1(null,'ocupacion'),'%',1,'pp','pacientes-día ÷ días-cama');
   tile('Estancia media',this.d1Months,this.d1(null,'permanencia'),'días',1,'abs','días de estancia ÷ egresos');
-  tile('Participación privada',this.d1Months,this.d1Months.map((_,i)=>priv[i]===null||!egr[i]?null:100*priv[i]!/egr[i]!),'%',1,'pp','de los egresos');
+  if(!this.filters.sector)tile('Participación privada',this.d1Months,this.d1Months.map((_,i)=>priv[i]===null||!egr[i]?null:100*priv[i]!/egr[i]!),'%',1,'pp','de los egresos');
   const dx=this.d2Months.map(m=>{const r=d.d2.filter(x=>x.period===m);return r.length?r.reduce((a,x)=>a+x.egresos,0):null;});
   tile('Egresos por diagnóstico',this.d2Months,dx,'registros',0,'pct',cov('D2',this.d2Months.at(-1)));
   this.tiles=tiles;
@@ -175,4 +195,95 @@ export class HospitalEvolution implements OnChanges,OnDestroy{
   const lo=moves.at(-1);if(lo&&lo.v<0)out.push(`Lo que más cae: ${nm(lo.c)}, −${nf(Math.abs(lo.v),0)} %.`);
   return out;
  }
+
+ /** Preguntas de un inversionista, cada una respondida con una cifra, una frase y un gráfico. Solo se muestran las que tienen datos. */
+ private buildAnswers(ink:Ink,narrow:boolean):Answer[]{
+  const d=this.data!,out:Answer[]=[],days=(m:string)=>{const [y,n]=m.split('-').map(Number);return new Date(y,n,0).getDate();};
+  const lastIdx=(a:(number|null)[])=>{let i=a.length-1;while(i>=0&&a[i]===null)i--;return i;};
+  const bars=(cats:string[],vals:(number|null)[],colors:string[],fmt:(v:number)=>string,axis:string,extra:object={},axisFmt:(v:number)=>string=fmt):EChartsCoreOption=>({animation:false,grid:{left:8,right:64,top:8,bottom:32,containLabel:true},
+   tooltip:{trigger:'axis',axisPointer:{type:'shadow'},valueFormatter:(v:number|null)=>v==null?'sin dato':fmt(v)},
+   xAxis:this.valueAxis(axis,ink,axisFmt,narrow?{splitNumber:3}:{}),yAxis:{type:'category',inverse:true,data:cats,axisLabel:{color:ink.text,fontSize:12,width:narrow?100:170,overflow:'truncate'},axisTick:{show:false},axisLine:{show:false}},
+   series:[{type:'bar',barMaxWidth:18,data:vals.map((v,i)=>({value:v,itemStyle:{color:colors[i%colors.length],borderRadius:v!==null&&v<0?[4,0,0,4]:[0,4,4,0]}})),
+    label:{show:true,position:'right',color:ink.text,fontSize:12,formatter:(p:any)=>p.value==null?'':fmt(p.value)},...extra}]});
+  // 1. ¿Crece la demanda? Egresos (D2) al mes: últimos meses frente a los anteriores, y estacionalidad.
+  const tot=this.d2Months.map(m=>{const r=d.d2.filter(x=>x.period===m);return r.length?r.reduce((a,x)=>a+x.egresos,0):null;});
+  const w=d.windows,avg=(ms:string[])=>{const v=ms.map(m=>tot[this.d2Months.indexOf(m)]).filter((x):x is number=>x!==null);return v.length?v.reduce((a,b)=>a+b,0)/v.length:null;};
+  const now=avg(w.recent),before=avg(w.previous),g=pct(now,before);
+  if(g!==null){
+   const vals=tot.filter((x):x is number=>x!==null),hi=Math.max(...vals),lo=Math.min(...vals),him=this.d2Months[tot.indexOf(hi)],lom=this.d2Months[tot.indexOf(lo)];
+   out.push({key:'demanda',question:'¿Está creciendo la demanda hospitalaria?',answer:(g>0?'+':g<0?'−':'')+nf(Math.abs(g),1)+' %',tone:g>0?'up':g<0?'down':'neutral',
+    detail:`Egresos al mes: ${nf(now!)} en ${this.windowText.split(' frente a ')[0]} frente a ${nf(before!)} antes. El mes más alto (${this.month(him)}) tuvo ${nf(pct(hi,lo)!,0)} % más egresos que el más bajo (${this.month(lom)}): la demanda es estacional.`,
+    method:'Promedio mensual de egresos por diagnóstico (D2) de los últimos meses frente a los anteriores.',height:240,
+    chart:{animation:false,grid:{left:8,right:12,top:16,bottom:8,containLabel:true},tooltip:{trigger:'axis',axisPointer:{type:'shadow'},valueFormatter:(v:number|null)=>v==null?'sin archivo':nf(v)+' egresos'},
+     xAxis:this.monthAxis(this.d2Months,ink),yAxis:this.valueAxis('',ink,compact),
+     series:[{type:'bar',barMaxWidth:32,data:tot.map((v,i)=>({value:v,itemStyle:{color:w.recent.includes(this.d2Months[i])?ink.up:w.previous.includes(this.d2Months[i])?'#9dc8f7':'#dfe3e6',borderRadius:[4,4,0,0]}}))}]},
+    table:{caption:'Egresos al mes (D2)',head:['Mes','Egresos','Ventana'],rows:this.d2Months.map((m,i)=>[this.month(m),tot[i]===null?'sin archivo':nf(tot[i]!),w.recent.includes(m)?'Ahora':w.previous.includes(m)?'Antes':''])}});
+  }
+  // 2. ¿Faltan camas? Camas necesarias para operar al 85 % frente a las camas que hay, por sector, en el último mes con dato.
+  const last=this.d1Months.at(-1);
+  if(last){
+   const need=(r:D1|undefined)=>r&&r.pacientes_dia!==null&&r.camas_con_dato?r.pacientes_dia/(days(last)*.85)-r.camas_con_dato:null;
+   const rows=sectors.map(s=>({s,gap:need(d.d1.find(r=>r.period===last&&r.sector===s.key))})).filter(x=>x.gap!==null);
+   const region=need(d.d1.find(r=>r.period===last&&r.sector===null));
+   if(region!==null&&rows.length){
+    const short=rows.filter(r=>r.gap!>0).sort((a,b)=>b.gap!-a.gap!),missing=short.reduce((a,r)=>a+r.gap!,0);
+    out.push({key:'camas',question:'¿Faltan camas en la región?',answer:missing>=1?`Faltan ${nf(missing)} camas`:'No faltan camas',tone:missing>=1?'down':'up',
+     detail:(short.length?`${short.map(r=>r.s.label+': faltan '+nf(r.gap!)).join('; ')}. `:'')+(rows.some(r=>r.gap!<0)?`${rows.filter(r=>r.gap!<0).map(r=>r.s.label+': sobran '+nf(-r.gap!)).join('; ')}.`:'')+` En el balance regional ${region>0?'faltan '+nf(region):'sobran '+nf(-region)}: la falta en unos sectores convive con camas libres en otros. Datos de ${this.month(last)}.`,
+     method:'Camas necesarias = pacientes-día del mes ÷ (días del mes × 85 %), menos las camas reportadas. Positivo: faltan; negativo: sobran.',height:rows.length*44+48,
+     chart:bars(rows.map(r=>r.s.label),rows.map(r=>Math.round(r.gap!)),rows.map(r=>r.gap!>0?ink.down:ink.up),v=>(v>0?'faltan ':v<0?'sobran ':'')+nf(Math.abs(v)),'Camas que faltan (+) o sobran (−) para operar al 85 %',{markLine:{silent:true,symbol:'none',lineStyle:{color:ink.muted},label:{show:false},data:[{xAxis:0}]}},v=>(v>0?'+':v<0?'−':'')+nf(Math.abs(v))),
+     table:{caption:'Camas que faltan o sobran al 85 % ('+this.month(last)+')',head:['Sector','Camas','Faltan (+) / sobran (−)'],rows:rows.map(r=>[r.s.label,nf(d.d1.find(x=>x.period===last&&x.sector===r.s.key)?.camas_con_dato??0),nf(Math.round(r.gap!))])}});
+   }
+  }
+  // 3. ¿Cuánta capacidad privada está ociosa? Días-cama libres ÷ días del mes = camas vacías en un día promedio.
+  const free=this.d1('privado','libres'),beds=this.d1('privado','camas');
+  const empty=this.d1Months.map((m,i)=>free[i]===null?null:free[i]!/days(m));const fi=lastIdx(empty);
+  if(fi>=0&&beds[fi]){
+   out.push({key:'ociosa',question:'¿Cuánta capacidad privada está sin usar?',answer:`${nf(Math.max(0,empty[fi]!))} camas vacías al día`,tone:'neutral',
+    detail:`En ${this.month(this.d1Months[fi])}, ${nf(100*Math.max(0,empty[fi]!)/beds[fi]!,0)} % de las ${nf(beds[fi]!)} camas privadas estuvieron vacías en un día promedio: capacidad que se puede llenar con convenios antes de invertir en camas nuevas.`,
+    method:'Días-cama disponibles menos pacientes-día del sector privado, dividido entre los días del mes (D1).',height:220,
+    chart:{animation:false,grid:{left:8,right:12,top:16,bottom:8,containLabel:true},tooltip:{trigger:'axis',valueFormatter:(v:number|null)=>v==null?'sin dato':nf(v)+' camas'},
+     xAxis:{...this.monthAxis(this.d1Months,ink),boundaryGap:false},yAxis:this.valueAxis('',ink,v=>nf(v),{min:0}),
+     series:[{type:'line',data:empty.map(v=>v===null?null:Math.round(v)),symbol:'circle',symbolSize:8,itemStyle:{color:token('--dsp-viz-1','#257de0')},lineStyle:{width:2},areaStyle:{opacity:.1},
+      label:{show:true,position:'top',color:ink.text,fontSize:12}}]},
+    table:{caption:'Camas privadas vacías en un día promedio (D1)',head:['Mes','Camas vacías','Camas privadas'],rows:this.d1Months.map((m,i)=>[this.month(m),empty[i]===null?'sin dato':nf(empty[i]!),beds[i]===null?'sin dato':nf(beds[i]!)])}});
+  }
+  // 4. ¿Qué especialidades están bajo más presión? Ocupación por servicio en el último mes.
+  if(last){
+   const svc=d.services.filter(r=>r.period===last&&r.ocupacion!==null).sort((a,b)=>b.ocupacion!-a.ocupacion!).slice(0,10);
+   if(svc.length){
+    const top=svc[0];
+    out.push({key:'servicios',question:'¿Qué especialidades están bajo más presión?',answer:`${this.title(top.name)}: ${nf(top.ocupacion!,0)} %`,tone:top.ocupacion!>=85?'down':'neutral',
+     detail:`${svc.filter(r=>r.ocupacion!>=85).length} de ${svc.length} servicios superan el 85 % de ocupación en ${this.month(last)}. Un servicio saturado con estancia corta es una oportunidad para captar pacientes.`,
+     method:'Pacientes-día ÷ días-cama disponibles de cada servicio de hospitalización (D1), todos los filtros aplicados.',height:svc.length*34+56,
+     chart:bars(svc.map(r=>this.title(r.name)),svc.map(r=>r.ocupacion),svc.map(r=>r.ocupacion!>=85?ink.down:ink.up),v=>nf(v,0)+' %','% de ocupación',{markLine:{silent:true,symbol:'none',lineStyle:{color:ink.muted,type:'dashed'},label:{color:ink.muted,position:'end',formatter:'85 %'},data:[{xAxis:85}]}}),
+     table:{caption:'Ocupación por servicio ('+this.month(last)+')',head:['Servicio','% ocupación','Camas','Egresos','Estancia media'],rows:svc.map(r=>[this.title(r.name),nf(r.ocupacion!,1)+' %',r.camas===null?'—':nf(r.camas),r.egresos===null?'—':nf(r.egresos),r.permanencia===null?'—':nf(r.permanencia,1)+' días'])}});
+   }
+  }
+  // 5. ¿Está concentrado el mercado? Índice Herfindahl-Hirschman de los egresos (D2) por IPRESS, mes a mes.
+  const hhi=this.d2Months.map(m=>{const r=d.ipressShare.filter(x=>x.period===m&&x.egresos>0);const t=r.reduce((a,x)=>a+x.egresos,0);return t?{h:r.reduce((a,x)=>a+(100*x.egresos/t)**2,0),n:r.length,top3:r.map(x=>x.egresos).sort((a,b)=>b-a).slice(0,3).reduce((a,b)=>a+b,0)/t*100}:null;});
+  const hi=lastIdx(hhi.map(x=>x?.h??null));
+  if(hi>=0){
+   const h=hhi[hi]!,level=h.h<1000?'competitivo':h.h<1800?'moderadamente concentrado':'muy concentrado';
+   out.push({key:'concentracion',question:'¿Está concentrado el mercado?',answer:`HHI ${nf(h.h)}: ${level}`,tone:h.h<1000?'up':h.h<1800?'neutral':'down',
+    detail:`En ${this.month(this.d2Months[hi])} atendieron ${h.n} IPRESS y las 3 mayores concentran el ${nf(h.top3,0)} % de los egresos. Un mercado poco concentrado deja espacio a un nuevo actor; uno concentrado exige diferenciarse.`,
+    method:'Índice Herfindahl-Hirschman: suma de las cuotas al cuadrado de los egresos por IPRESS (D2). Umbrales de las guías de fusiones de EE. UU. (2023): menos de 1.000 competitivo; más de 1.800 muy concentrado.',height:220,
+    chart:{animation:false,grid:{left:8,right:16,top:16,bottom:8,containLabel:true},tooltip:{trigger:'axis',valueFormatter:(v:number|null)=>v==null?'sin dato':'HHI '+nf(v)},
+     xAxis:{...this.monthAxis(this.d2Months,ink),boundaryGap:false},yAxis:this.valueAxis('',ink,v=>nf(v),{min:0,max:Math.max(2000,Math.ceil(Math.max(...hhi.map(x=>x?.h??0))/500)*500)}),
+     series:[{type:'line',data:hhi.map(x=>x===null?null:Math.round(x.h)),symbol:'circle',symbolSize:8,itemStyle:{color:token('--dsp-viz-1','#257de0')},lineStyle:{width:2},
+      markLine:{silent:true,symbol:'none',lineStyle:{color:ink.muted,type:'dashed'},label:{position:'insideStartTop',color:ink.muted,fontSize:12},data:[{yAxis:1000,name:'competitivo'},{yAxis:1800,name:'muy concentrado'}].map(x=>({...x,label:{formatter:x.name==='competitivo'?'1.000 · bajo: competitivo':'1.800 · sobre: muy concentrado'}}))}}]},
+    table:{caption:'Concentración de egresos por mes (D2)',head:['Mes','HHI','IPRESS','% de las 3 mayores'],rows:this.d2Months.map((m,i)=>[this.month(m),hhi[i]?nf(hhi[i]!.h):'sin archivo',hhi[i]?String(hhi[i]!.n):'—',hhi[i]?nf(hhi[i]!.top3,0)+' %':'—'])}});
+  }
+  // 6. ¿Dónde está la demanda? Egresos por provincia (promedio mensual) con camas y ocupación.
+  const pv=d.provinces.filter(r=>r.egresos!==null&&r.months).slice(0,8);
+  if(pv.length>1){
+   const all=pv.reduce((a,r)=>a+r.egresos!,0),top=pv[0];
+   out.push({key:'provincias',question:'¿Dónde está la demanda?',answer:`${this.title(top.provincia)}: ${nf(100*top.egresos!/all,0)} %`,tone:'neutral',
+    detail:`${this.title(top.provincia)} concentra el ${nf(100*top.egresos!/all,0)} % de los egresos del rango`+(top.ocupacion!==null?` y opera al ${nf(top.ocupacion,0)} % de ocupación.`:'.')+pv.filter(r=>r!==top&&r.ocupacion!==null&&r.ocupacion>=85).map(r=>` ${this.title(r.provincia)} está saturada (${nf(r.ocupacion!,0)} %).`).join(''),
+    method:'Egresos por diagnóstico (D2) del rango, promedio mensual; camas y ocupación del último mes de D1.',height:pv.length*34+56,
+    chart:bars(pv.map(r=>this.title(r.provincia)),pv.map(r=>Math.round(r.egresos!/r.months!)),[token('--dsp-viz-1','#257de0')],v=>nf(v),'Egresos al mes (promedio)'),
+    table:{caption:'Demanda y capacidad por provincia',head:['Provincia','Egresos al mes','Camas','% ocupación'],rows:pv.map(r=>[this.title(r.provincia),nf(r.egresos!/r.months!),r.camas===null?'—':nf(r.camas),r.ocupacion===null?'—':nf(r.ocupacion,1)+' %'])}});
+  }
+  return out;
+ }
+ private title(s:string){return s.toLowerCase().replace(/(^|[\s\-(])\S/g,c=>c.toUpperCase());}
 }

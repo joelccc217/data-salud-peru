@@ -73,3 +73,14 @@
 .viz-table{border-collapse:collapse}
 .viz-table th,.viz-table td{padding:6px 10px;border-bottom:1px solid var(--mat-sys-outline-variant);text-align:left;font-weight:400;white-space:nowrap}
 .viz-table thead th{font-weight:500}
+.viz-filters{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px}
+.viz-filters mat-form-field{flex:1 1 180px;min-width:min(100%,180px);max-width:280px}
+.viz-section-title{margin:4px 0 0;font-size:1.125rem;font-weight:500}
+.viz-answers{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;margin-top:8px}
+@media(min-width:1100px){.viz-answers{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(min-width:1800px){.viz-answers{grid-template-columns:repeat(3,minmax(0,1fr))}}
+.viz-answer{display:grid;align-content:start;gap:4px;padding:14px 16px;border:1px solid var(--mat-sys-outline-variant);border-radius:12px;min-width:0}
+.viz-answer h4{margin:0;font-size:.9375rem;font-weight:500;color:var(--mat-sys-on-surface-variant)}
+.viz-answer-big{margin:0;font-size:1.5rem;font-weight:500;line-height:1.25}
+.viz-answer-detail{margin:0;font-size:.9375rem;line-height:1.45}
+.viz-answer .viz-chart{margin-top:4px}

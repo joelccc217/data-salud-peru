@@ -6,6 +6,14 @@
 <mat-card appearance="outlined" class="hosp-evo" [class.is-refreshing]="busy&&!!data" [attr.aria-busy]="busy"><mat-card-content class="market-content">
 <header class="viz-head"><h2>Mercado hospitalario · {{regionName}}</h2>
 <p>@if(data){Hospitalización por servicios (D1): @if(d1Months.length){{{month(d1Months[0])}} – {{month(d1Months.at(-1)!)}}}@else{sin archivo}. Egresos por diagnóstico (D2): @if(d2Months.length){{{month(d2Months[0])}} – {{month(d2Months.at(-1)!)}}}@else{sin archivo}. Fuente: SUSALUD.}</p></header>
+@if(data){<div class="viz-filters" role="group" aria-label="Filtros del mercado hospitalario">
+<mat-form-field appearance="outline" subscriptSizing="dynamic"><mat-label>Provincia</mat-label><mat-select [(ngModel)]="filters.provincia" (selectionChange)="setFilter()"><mat-option value="">Todas</mat-option>@for(o of data.options.provincias;track o){<mat-option [value]="o">{{o}}</mat-option>}</mat-select></mat-form-field>
+<mat-form-field appearance="outline" subscriptSizing="dynamic"><mat-label>Sector</mat-label><mat-select [(ngModel)]="filters.sector" (selectionChange)="setFilter()"><mat-option value="">Todos</mat-option>@for(o of sectors;track o.key){<mat-option [value]="o.key">{{o.label}}</mat-option>}</mat-select></mat-form-field>
+<mat-form-field appearance="outline" subscriptSizing="dynamic"><mat-label>Categoría de IPRESS</mat-label><mat-select [(ngModel)]="filters.categoria" (selectionChange)="setFilter()"><mat-option value="">Todas</mat-option>@for(o of data.options.categorias;track o){<mat-option [value]="o">{{o}}</mat-option>}</mat-select></mat-form-field>
+<mat-form-field appearance="outline" subscriptSizing="dynamic"><mat-label>Servicio (camas, D1)</mat-label><mat-select [(ngModel)]="filters.servicio" (selectionChange)="setFilter()"><mat-option value="">Todos</mat-option>@for(o of data.options.servicios;track o.code){<mat-option [value]="o.code">{{o.name}}</mat-option>}</mat-select></mat-form-field>
+<mat-form-field appearance="outline" subscriptSizing="dynamic"><mat-label>Grupo de enfermedades (D2)</mat-label><mat-select [(ngModel)]="filters.capitulo" (selectionChange)="setFilter()"><mat-option value="">Todos</mat-option>@for(o of chapterOptions;track o.code){<mat-option [value]="o.code">{{o.name}}</mat-option>}</mat-select></mat-form-field>
+@if(activeFilters){<button mat-button type="button" (click)="clearFilters()"><mat-icon>filter_alt_off</mat-icon>Quitar filtros ({{activeFilters}})</button>}
+</div>}
 @if(busy){<mat-progress-bar mode="indeterminate" aria-label="Calculando mercado hospitalario"/>}
 @if(error){<app-error-notice [message]="error" [busy]="busy" (retry)="load()"/>}
 @if(data){
@@ -18,6 +26,16 @@
 <div echarts class="viz-spark" [options]="t.spark" role="img" [attr.aria-label]="'Tendencia de '+t.label"></div>
 <small>{{t.foot}}</small></div>}</div></div>}
 
+@if(answers.length){<section aria-labelledby="viz-inv"><h3 id="viz-inv" class="viz-section-title">Preguntas de un inversionista</h3>
+<div class="viz-answers">@for(a of answers;track a.key){<article class="viz-answer" [attr.aria-labelledby]="'q-'+a.key">
+<h4 [id]="'q-'+a.key">{{a.question}}</h4>
+<p class="viz-answer-big" [attr.data-tone]="a.tone">{{a.answer}}</p>
+<p class="viz-answer-detail">{{a.detail}}</p>
+<div echarts class="viz-chart" [style.height.px]="a.height" [options]="a.chart" role="img" [attr.aria-label]="a.question+' Los valores están en Ver datos'"></div>
+<small class="prod-muted">{{a.method}}</small>
+<ng-container *ngTemplateOutlet="dataTable;context:{$implicit:a.table}"/></article>}</div></section>}
+
+<h3 class="viz-section-title">Cómo evoluciona el mercado</h3>
 <div class="viz-grid">
 @if(d2Months.length){<section class="viz-block" aria-labelledby="viz-vol"><h3 id="viz-vol">¿Cuántos egresos hay cada mes y quién los atiende?</h3>
 <p class="viz-sub">Egresos al mes por sector; el total va encima de cada barra · D2</p>
