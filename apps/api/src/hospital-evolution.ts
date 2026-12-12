@@ -54,29 +54,23 @@ export function hospitalEvolutionRoutes(app:FastifyInstance,db:pg.Pool){
   const ok='h.pacientes_cama IS NOT NULL AND h.dias_cama_disponible>0 AND h.camas>0';
   const cap=`${hosp},sum(h.pacientes_cama) FILTER(WHERE ${ok})::int AS pacientes_dia,sum(h.camas) FILTER(WHERE ${ok})::int AS camas_con_dato`;
   const pkg=codes.length?run(`${imp},c AS (SELECT unnest(@codes::text[]) AS code)
-    SELECT c.code,to_char(imp.period,'YYYY-MM') AS period,${grp} AS sector,sum(m.atendidos)::int AS egresos
+    SELECT c.code,to_char(imp.period,'YYYY-MM') AS period,${grp} AS sector,p.provincia,sum(m.atendidos)::int AS egresos
     FROM production_morbidity m JOIN imp ON imp.id=m.import_id AND imp.kind='D2' JOIN production_ipress p ON p.import_id=m.import_id AND p.ipress_code=m.ipress_code
-    JOIN c ON replace(upper(m.cie10),'.','') LIKE c.code||'%' WHERE ${pf} GROUP BY 1,2,3 ORDER BY 1,2`,{codes}):Promise.resolve({rows:[]});
-  const [d1,d2,cover,chap,dx,demo,svc,share,prov,opts,packs]=await Promise.all([
+    JOIN c ON replace(upper(m.cie10),'.','') LIKE c.code||'%' WHERE ${pf} AND (@capitulo='' OR ${chapterSql('m.cie10')}=@capitulo) GROUP BY 1,2,3,4 ORDER BY 1,2`,{codes}):Promise.resolve({rows:[]});
+  const [d1,cover,dx,svc,prov,opts,packs]=await Promise.all([
+   // Capacidad por mes y sector; sector NULL = región.
    run(`${imp} SELECT to_char(imp.period,'YYYY-MM') AS period,${grp} AS sector,${cap} ${d1base} GROUP BY GROUPING SETS((imp.period,${grp}),(imp.period)) ORDER BY 1,2`),
-   run(`${imp} SELECT to_char(imp.period,'YYYY-MM') AS period,${grp} AS sector,sum(m.atendidos)::int AS egresos ${d2base} GROUP BY 1,2 ORDER BY 1,2`),
    // IPRESS que reportaron cada mes: una caída de volumen puede ser menos reporte, no menos demanda.
    run(`${imp} SELECT imp.kind,to_char(imp.period,'YYYY-MM') AS period,count(*)::int AS listed,count(*) FILTER(WHERE p.status='reporto')::int AS reported
      FROM production_ipress p JOIN imp ON imp.id=p.import_id WHERE ${pf} GROUP BY 1,2 ORDER BY 1,2`),
-   run(`${imp} SELECT to_char(imp.period,'YYYY-MM') AS period,${chapterSql('m.cie10')} AS code,sum(m.atendidos)::int AS egresos ${d2base} GROUP BY 1,2 ORDER BY 1,2`),
+   // Diagnósticos candidatos a paquete: volumen del rango y de las dos ventanas.
    run(`${imp},x AS (SELECT m.cie10 AS code,sum(m.atendidos)::int AS total,${win} ${d2base} GROUP BY 1 ORDER BY total DESC LIMIT 300)
-    SELECT x.*,coalesce(mc.name,c.name) AS name,${chapterSql('x.code')} AS chapter FROM x LEFT JOIN cie10 c ON c.code=x.code
+    SELECT x.*,coalesce(mc.name,c.name) AS name FROM x LEFT JOIN cie10 c ON c.code=x.code
      LEFT JOIN LATERAL (SELECT name FROM master_catalog_rows WHERE kind='cie10' AND match_code=replace(upper(x.code),'.','') LIMIT 1) mc ON true ORDER BY x.total DESC`,wv),
-   run(`${imp} SELECT m.grupo_edad,${win} ${d2base} GROUP BY 1 ORDER BY 1`,wv),
-   // Servicios de hospitalización por mes (presión por especialidad).
-   run(`${imp} SELECT to_char(imp.period,'YYYY-MM') AS period,h.servicio AS code,coalesce(max(hs.name),h.servicio) AS name,${cap} ${d1base.replace('WHERE','LEFT JOIN health_services hs ON hs.code=h.servicio WHERE')} GROUP BY 1,2 ORDER BY 1,2`),
-   // Egresos por IPRESS y mes (D2) solo para medir concentración (HHI); no se muestran nombres.
-   run(`${imp} SELECT to_char(imp.period,'YYYY-MM') AS period,m.ipress_code AS code,sum(m.atendidos)::int AS egresos ${d2base} GROUP BY 1,2`),
-   // Provincias: egresos D2 del rango y camas/ocupación D1 del último mes con archivo.
-   run(`${imp},e AS (SELECT p.provincia,sum(m.atendidos)::int AS egresos,count(DISTINCT imp.period)::int AS months ${d2base} GROUP BY 1),
-     last AS (SELECT max(period) AS period FROM imp WHERE kind='D1'),
-     c AS (SELECT p.provincia,${hosp} ${d1base} AND imp.period=(SELECT period FROM last) GROUP BY 1)
-     SELECT coalesce(e.provincia,c.provincia) AS provincia,e.egresos,e.months,c.camas,c.ocupacion FROM e FULL JOIN c ON c.provincia=e.provincia ORDER BY e.egresos DESC NULLS LAST`),
+   // Servicios por mes y sector: desborde del sector público por especialidad.
+   run(`${imp} SELECT to_char(imp.period,'YYYY-MM') AS period,h.servicio AS code,coalesce(max(hs.name),h.servicio) AS name,${grp} AS sector,${cap} ${d1base.replace('WHERE','LEFT JOIN health_services hs ON hs.code=h.servicio WHERE')} GROUP BY 1,2,4 ORDER BY 1,2`),
+   // Provincias por mes y sector (D1): desborde público y ocupación privada por provincia.
+   run(`${imp} SELECT to_char(imp.period,'YYYY-MM') AS period,p.provincia,${grp} AS sector,${cap} ${d1base} GROUP BY 1,2,3 ORDER BY 1,2`),
    // Valores de los filtros: lo que existe en el rango y la región, sin aplicar los demás filtros.
    run(`${imp} SELECT
      (SELECT array_agg(DISTINCT p.provincia ORDER BY p.provincia) FROM production_ipress p JOIN imp ON imp.id=p.import_id) AS provincias,
@@ -85,6 +79,6 @@ export function hospitalEvolutionRoutes(app:FastifyInstance,db:pg.Pool){
   return {from,to,region,filters:{provincia:f.provincia,sector,categoria:f.categoria,servicio:f.servicio,capitulo:f.capitulo},
    options:{provincias:opts.rows[0].provincias??[],categorias:opts.rows[0].categorias??[],servicios:opts.rows[0].servicios??[]},
    periods,windows:w,chapterNames:Object.fromEntries(chapters.map(([a,b,l])=>[a===b?a:a+'-'+b,l])),
-   d1:d1.rows,d2:d2.rows,coverage:cover.rows,chapters:chap.rows,diagnoses:dx.rows,demography:demo.rows,services:svc.rows,ipressShare:share.rows,provinces:prov.rows,packages:packs.rows};
+   d1:d1.rows,coverage:cover.rows,diagnoses:dx.rows,services:svc.rows,provinces:prov.rows,packages:packs.rows};
  });
 }
