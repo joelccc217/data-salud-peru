@@ -37,7 +37,8 @@ Región por defecto: `PRODUCTION_REGIONS` (variable de entorno, por defecto `16`
   node dist/production-cli.js --regions loreto /ruta/Consulta_B2_Morbilidad_Ambulatorio_2026_10.csv.gz
   node dist/production-cli.js --regions todas --dry-run archivos/*.csv.gz
   ```
-- **API**: `POST /api/produccion/preview` y `/api/produccion/import` con el archivo como cuerpo `application/octet-stream` y `?filename=&regions=&kind=` (`fingerprint` en import).
+- **API**: `POST /api/produccion/preview` con el archivo como cuerpo `application/octet-stream` y `?filename=&regions=&kind=`; responde 202 `{job}` y deja el archivo en disco (`$TMPDIR/dsp-produccion`, 6 h). `POST /api/produccion/import?staged=&fingerprint=&filename=&regions=&kind=` (sin cuerpo) también responde 202 `{job}`. `GET /api/produccion/jobs/:id` da `queued|running|done|error`, cuántos hay delante y el resultado. Previsualizar e importar corren de a uno en segundo plano (B2 nacional usa ~1,6 GB de RAM) y no dependen del tiempo de espera del proxy.
+- **Carga múltiple (web)**: se eligen o sueltan varios archivos; cada uno se previsualiza solo (tipo y mes por cabecera/nombre), un mismo tipo y mes repetido o ya cargado se omite, y un botón importa todos en serie. La cola vive en `ProductionUploads` (servicio raíz): sigue si se cambia de pantalla, muestra el avance en el título de la pestaña, vacía la caché GET y refresca matriz e historial tras cada corte, y avisa al terminar con un snackbar.
 
 ## Consultas
 - `GET /api/produccion/resumen?kind=B2&from=2026-10&to=2026-10&region=16&sector=PRIVADO&ipress=` → total, ranking de IPRESS, 100 diagnósticos principales, sexo × grupo de edad, evolución mensual y cobertura de reporte. Para `E`: partos por tipo y % cesárea por IPRESS.

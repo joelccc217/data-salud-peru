@@ -5,12 +5,14 @@ import type {HttpEvent} from '@angular/common/http';
 /**
  * Caché en memoria de consultas GET de análisis: volver a una vista o cambiar de pestaña no repite la consulta.
  * Dura 3 minutos y se vacía con cualquier POST/PUT/DELETE (importaciones, clasificaciones, login/logout).
- * No se guardan sesión, Centro de datos ni Inteligencia de campo, que deben verse siempre al día.
+ * No se guardan sesión, Centro de datos, Inteligencia de campo ni el avance de carga de producción, que deben verse siempre al día.
  */
 const TTL=3*60_000,MAX=200;
-const skip=/^\/api\/(auth|data-center|campo|commercial-groups)\b/;
+const skip=/^\/api\/(auth|data-center|campo|commercial-groups|produccion\/(cobertura|imports|jobs))\b/;
 const store=new Map<string,{at:number;res:HttpResponse<unknown>}>();
 const pending=new Map<string,Observable<HttpEvent<unknown>>>();
+/** Vacía la caché: una importación en segundo plano termina sin POST que la invalide. */
+export function clearHttpCache(){store.clear();pending.clear();}
 export const cacheInterceptor:HttpInterceptorFn=(req,next)=>{
  if(req.method!=='GET'){store.clear();pending.clear();return next(req);}
  if(!req.url.startsWith('/api/')||skip.test(req.url)||req.responseType!=='json')return next(req);
