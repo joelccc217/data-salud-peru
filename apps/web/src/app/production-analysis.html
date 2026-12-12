@@ -25,6 +25,7 @@
 </button>}
 </div></div>
 
+@if(viewMode==='estrategica'&&(kind==='D1'||kind==='D2')){@defer{<app-hospital-evolution [region]="region" [from]="from" [to]="to" [mineCode]="mine?.code??''" [mineName]="mine?mineName:''"/>}@placeholder{<mat-progress-bar mode="indeterminate" aria-label="Cargando evolución hospitalaria"/>}}
 <div class="market-board prod-board">
 <mat-card appearance="outlined" class="market-master"><mat-card-content class="market-content">
 <div class="market-pane-head"><h3>Ranking de IPRESS · {{service.label}}</h3><small>{{rankCount.listed}} listadas · {{rankCount.reported}} con reporte · {{rankCount.missing}} sin reporte</small></div>

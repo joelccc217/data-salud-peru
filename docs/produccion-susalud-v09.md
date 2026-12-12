@@ -94,3 +94,16 @@ Región por defecto: `PRODUCTION_REGIONS` (variable de entorno, por defecto `16`
 - **Comparativa**: hasta 4 IPRESS (casillas del ranking, URL `comparar`), cifras de B1, B2, G y el indicador activo, % según el denominador y puesto en el ámbito.
 - **Diagnósticos**: descripción CIE-10 en gráfico y tabla, búsqueda, y agrupación por capítulo calculada en el servidor con todos los códigos (`chapters`, `diagnosisCodes`); el top sigue limitado a 100 y se indica.
 - **Descarga directa (SUSALUD)**: el botón "Descargar N faltantes de SUSALUD" de la matriz, el clic en una celda faltante o los enlaces pegados hacen que la API baje `http://datos.susalud.gob.pe/sites/default/files/<prefijo><AAAA>_<MM>.csv`, lo comprima a .csv.gz y lo pase por la misma cola (`POST /api/produccion/preview-url?url=`). Prefijos conocidos: B2 `Consulta_B2_Morbilidad_Ambulatorio_`, D2 `Consulta_D2_Hospitalizaciones_Morbilidad_`; los demás se aprenden del nombre original de cualquier archivo ya cargado (`production_files.filename`), por eso basta pegar un enlace o subir un archivo con su nombre de SUSALUD una vez por tabla. Un 404 se muestra como "No publicado" (omitido, no error). Solo se aceptan hosts de `SUSALUD_DATA_HOSTS`.
+
+## Evolución hospitalaria (D1 + D2, dic-2026)
+
+En la vista estratégica, al elegir D1 o D2 aparece la sección **Evolución hospitalaria** (componente `hospital-evolution.ts`, cargado con `@defer`). Usa la región y el rango elegidos; sin clics extra.
+
+- `GET /api/produccion/evolucion-hospitalaria?from=&to=&region=16[&ipress=]` (sin `ipress` usa `my_ipress`). Devuelve:
+  - `periods` y `mineStatus` por tabla; `windows` = últimos k meses de D2 frente a los k anteriores (k ≤ 3), solo meses en que mi IPRESS reportó.
+  - `d1.monthly`: por mes y grupo (`mine`, `privado` = otros privados, `publico`, `null` = región): ocupación, estancia media, rotación (egresos ÷ camas), intervalo de sustitución ((días-cama − pacientes-día) ÷ egresos), días-cama libres, mortalidad.
+  - `d1.ipress` (mapa de eficiencia) y `d1.privateMonthly` (cuota y puesto de mi IPRESS entre privados).
+  - `d2.chapters` (por mes y capítulo: región, privados, mi IPRESS), `d2.diagnoses` (300 principales con ventanas) y `d2.demography`.
+- UI: frases automáticas, 6 minigráficos (tabla "Valores mensuales"), mapa ocupación × estancia con umbral 85 % y mediana privada, capítulos CIE-10 por mes, diagnósticos (Oportunidades / Crecen / Caen) y perfil por edad.
+- Oportunidad de un diagnóstico = egresos privados recientes que mi IPRESS no capta × factor de tendencia regional (acotado entre 0,5 y 2).
+- Cada cociente usa solo filas con ambas cifras; NE_0001/NE_0002 y meses sin archivo son huecos. D2 cuenta egresos por diagnóstico y no se compara con D1.

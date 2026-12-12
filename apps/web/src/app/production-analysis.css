@@ -43,3 +43,18 @@
 .macro-spark{height:56px;width:100%}
 .macro-kpi details summary{cursor:pointer;font-size:.8125rem}
 .prod-chart-tall{height:420px}
+/* Evolución hospitalaria (vista estratégica, D1/D2). */
+.hosp-evo .market-content>*{min-width:0}
+.hosp-insights{margin:0;padding-left:20px;display:grid;gap:4px;font-size:.9375rem;line-height:1.45}
+.hosp-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:8px}
+.hosp-tile{display:grid;gap:4px;padding:8px 12px;border:1px solid var(--mat-sys-outline-variant);border-radius:9px;min-width:0}
+.hosp-tile-head{display:grid;gap:0}
+.hosp-tile-head>span:first-child{font-weight:500}
+.hosp-tile-head strong{font-size:1.25rem;font-weight:500;font-variant-numeric:tabular-nums}
+.hosp-tile small{font-size:.8125rem;color:var(--mat-sys-on-surface-variant)}
+.hosp-spark{height:120px;width:100%}
+.hosp-details summary{cursor:pointer;font-size:.875rem;padding:4px 0}
+.hosp-table{border-collapse:collapse}
+.hosp-table th,.hosp-table td{padding:6px 10px;border-bottom:1px solid var(--mat-sys-outline-variant);text-align:left;font-weight:400}
+.hosp-table .number{text-align:right;font-variant-numeric:tabular-nums}
+.hosp-scroll{max-height:clamp(240px,40vh,480px)}
