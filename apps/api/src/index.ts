@@ -17,6 +17,7 @@ import {randomBytes, createHash} from 'node:crypto';
 import {hashPassword as hash,verifyPassword as verify,PASSWORD_MIN} from './passwords.js';
 import {userRoutes} from './users-routes.js';
 import {mcpRoutes} from './mcp.js';
+import {aiRoutes} from './ai.js';
 import {hermesWebhookRoutes,scheduleHermes} from './hermes-webhook.js';
 import {readFile,readdir} from 'node:fs/promises';
 
@@ -134,6 +135,7 @@ fieldRoutes(app,db);
 userRoutes(app,db);
 morbidityRoutes(app,db);
 mcpRoutes(app,db);
+aiRoutes(app,db);
 hermesWebhookRoutes(app,db);
 await app.listen({host:'0.0.0.0',port:3000});
 scheduleMacro(db,app.log);

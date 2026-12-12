@@ -43,7 +43,7 @@ export function ipressRoutes(app:FastifyInstance,db:pg.Pool){
   let from=req.query.from??'',to=req.query.to??'';
   if(!from&&!to){from=to=periods.at(-1)??'';}
   if((from||to)&&(!month.test(from)||!month.test(to)||from>to))return reply.code(400).send({message:'Usa from/to AAAA-MM con un rango válido'});
-  if(!from)return {info,from,to,periods,production:[],competitors:[],monthly:[],hospital:null,births:null,people:{},accreditation:null};
+  if(!from)return {info,from,to,periods,production:[],loaded:[],competitors:[],monthly:[],hospital:null,births:null,people:{},accreditation:null};
 
   const pr=[region,from+'-01',to+'-01',c];
   const imp="SELECT id,kind,period FROM production_imports WHERE active AND region_code=$1 AND period BETWEEN $2::date AND $3::date";

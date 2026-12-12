@@ -2,7 +2,7 @@
 <header class="market-header"><div><h1>{{data?.info?.name??'Ficha IPRESS'}}</h1>
 @if(data;as d){<p>{{d.info.code}}@if(d.info.categoria){ · {{d.info.categoria}}} · {{sectorName(d.info.sector)}}@if(place){ · {{place}}}@if(d.info.unidadEjecutora){ · {{d.info.unidadEjecutora}}}</p>}
 @else{<p>Producción SUSALUD y acreditaciones de un establecimiento, frente a su competencia.</p>}</div>
-@if(data){<div class="market-actions"><a mat-stroked-button [href]="productionHref(kind)" (click)="follow($event,productionHref(kind))"><mat-icon>medical_services</mat-icon>Detalle en Producción</a><a mat-stroked-button [href]="marketHref()" (click)="follow($event,marketHref())"><mat-icon>analytics</mat-icon>Mercado</a></div>}
+@if(data){<div class="market-actions"><a mat-stroked-button [href]="productionHref(kind)" (click)="follow($event,productionHref(kind))"><mat-icon>medical_services</mat-icon>Detalle en Producción</a><a mat-stroked-button [href]="marketHref()" (click)="follow($event,marketHref())"><mat-icon>analytics</mat-icon>Mercado</a>@if(aiOn){<button mat-flat-button type="button" (click)="summarize()" [disabled]="aiBusy||busy"><mat-icon>auto_awesome</mat-icon>{{aiBusy?'Resumiendo...':'Resumir con IA'}}</button>}</div>}
 </header>
 <div class="market-controls">
 <mat-form-field appearance="outline" subscriptSizing="dynamic" class="ipress-search"><mat-label>Buscar IPRESS por nombre o código</mat-label><mat-icon matPrefix>search</mat-icon>
@@ -22,6 +22,7 @@
 </mat-card-content></mat-card>}
 
 @if(data;as d){<div class="market-page" [class.is-refreshing]="busy" [attr.aria-busy]="busy">
+@if(aiText||aiError){<mat-card appearance="outlined"><mat-card-content class="market-content" role="status"><div class="market-pane-head"><h3>Resumen con IA</h3><small>{{applied?applied+' · ':''}}generado a partir de las cifras de esta ficha; revisa antes de decidir</small></div>@if(aiError){<p class="market-note">{{aiError}}</p>}@else{<p class="ipress-ai">{{aiText}}</p>}</mat-card-content></mat-card>}
 @if(!d.from){<p role="status">No hay producción cargada para {{d.info.regionName??'la región de esta IPRESS'}}. Solo se muestran sus datos de catálogo.</p>}
 @else{<p class="market-note">Rango aplicado: <strong>{{applied}}</strong> · Competencia: IPRESS del mismo sector en {{d.info.regionName}}. Los meses sin archivo no cuentan como cero; s/d = la IPRESS reportó NE_0001/NE_0002.</p>
 

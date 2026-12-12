@@ -57,7 +57,12 @@ export class IpressProfile implements OnInit,OnDestroy{
  follow(e:MouseEvent,href:string){this.url.follow(e,href);}
  cell(m:Profile['monthly'][number],k:Kind){const v=m.values[k];if(v!=null)return new Intl.NumberFormat('es-PE').format(Number(v));const s=m.status[k];return s&&s!=='reporto'?'s/d':'—';}
 
- ngOnInit(){this.fromUrl();}
+ /** Resumen con IA (Nous Portal), solo si la API tiene AI_API_KEY. Se pide con un clic y se descarta al cambiar de ficha o rango. */
+ aiOn=false;aiBusy=false;aiText='';aiError='';
+ async summarize(){if(this.aiBusy||!this.code)return;this.aiBusy=true;this.aiError='';this.aiText='';const seq=this.seq;
+  try{const r=await firstValueFrom(this.http.get<{text:string}>('/api/ia/ipress/'+this.code,{params:new HttpParams().set('from',this.from).set('to',this.to)}));if(seq===this.seq)this.aiText=r.text;}
+  catch(e:any){if(seq===this.seq)this.aiError=e.error?.message??'No se pudo generar el resumen.';}finally{this.aiBusy=false;}}
+ ngOnInit(){this.fromUrl();firstValueFrom(this.http.get<{enabled:boolean}>('/api/ia/estado')).then(r=>this.aiOn=r.enabled,()=>{});}
  ngOnDestroy(){this.alive=false;this.seq++;this.subs.forEach(s=>s.unsubscribe());clearTimeout(this.timer);}
  /** Código y rango salen de la URL; si el enlace no trae rango, se usa el global. */
  private fromUrl(){if(!this.alive||this.url.path()!=='/ipress')return;const q=this.url.params(),g=this.filters.state();
@@ -66,7 +71,7 @@ export class IpressProfile implements OnInit,OnDestroy{
   this.code=/^\d{8}$/.test(code)?code:'';
   if(this.code)void this.load();else{this.data=null;void this.loadTop();}}
  changeRange(){if(this.from>this.to)[this.from,this.to]=[this.to,this.from];void this.load();}
- async load(){const seq=++this.seq;this.busy=true;this.error='';
+ async load(){const seq=++this.seq;this.busy=true;this.error='';this.aiText='';this.aiError='';
   let p=new HttpParams();if(this.from&&this.to)p=p.set('from',this.from).set('to',this.to);
   try{const d=await firstValueFrom(this.http.get<Profile>('/api/ipress/'+this.code,{params:p}));if(seq!==this.seq)return;
    this.data=d;this.from=d.from;this.to=d.to;this.query='';this.hits=[];

@@ -11,3 +11,5 @@ a.prod-kpi{text-decoration:none}
 .home-table th,.home-table td{padding:6px 8px;border-bottom:1px solid var(--mat-sys-outline-variant);text-align:left;vertical-align:top}
 .home-table th{position:sticky;top:0;font-weight:500}
 .home-table .number{text-align:right}
+
+.ipress-ai{white-space:pre-line;margin:0;font-size:15px;line-height:1.5}
