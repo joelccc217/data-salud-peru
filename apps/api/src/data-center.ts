@@ -44,7 +44,9 @@ export async function storage(db:pg.Pool){
  ((SELECT count(*) FROM accreditation_files)+(SELECT count(*) FROM commercial_monthly_imports))::int AS files,
  (SELECT count(*)::int FROM accreditation_imports) AS imports,
  (SELECT count(*)::int FROM accreditation_imports WHERE active) AS active_imports,
- (SELECT count(*)::text FROM accreditation_facts) AS facts`);
+ (SELECT count(*)::text FROM accreditation_facts) AS facts,
+ (SELECT coalesce(sum(octet_length(original)),0)::text FROM production_files) AS production_original_bytes,
+ (SELECT count(*)::int FROM production_files) AS production_files`);
  return rows[0];
 }
 export async function sampleStorage(db:pg.Pool){
@@ -60,6 +62,62 @@ export function dataCenterRoutes(app:FastifyInstance,db:pg.Pool){
    db.query("SELECT relname AS name,pg_table_size(relid)::text AS table_bytes,pg_indexes_size(relid)::text AS index_bytes,pg_total_relation_size(relid)::text AS total_bytes FROM pg_stat_user_tables ORDER BY pg_total_relation_size(relid) DESC"),
    db.query('SELECT day::text,database_bytes::text,original_bytes::text,facts_bytes::text FROM storage_samples ORDER BY day DESC LIMIT 90')]);
   return {storage:s,tables:tables.rows,history:history.rows};
+ });
+ // Exportación detallada del almacenamiento para análisis externo (JSON). Solo lectura; no registra muestra.
+ app.get('/api/data-center/storage-export',async(req,reply)=>{
+  const u=await dataAuth(db,req,reply,true);if(!u)return;
+  const [s,meta,tables,accFiles,monthly,prodFiles,cuts,prodCuts,prodRanges,history]=await Promise.all([
+   storage(db),
+   db.query("SELECT current_database() AS database,current_setting('server_version') AS server_version,now() AS measured_at"),
+   db.query(`SELECT n.nspname AS schema,c.relname AS name,CASE c.relkind WHEN 'm' THEN 'vista materializada' WHEN 'p' THEN 'particionada' ELSE 'tabla' END AS type,
+    CASE WHEN c.reltuples<0 THEN NULL ELSE c.reltuples::bigint END AS estimated_rows,
+    pg_relation_size(c.oid)::bigint AS heap_bytes,
+    (CASE WHEN c.reltoastrelid<>0 THEN pg_total_relation_size(c.reltoastrelid) ELSE 0 END)::bigint AS toast_bytes,
+    pg_table_size(c.oid)::bigint AS table_bytes,pg_indexes_size(c.oid)::bigint AS index_bytes,pg_total_relation_size(c.oid)::bigint AS total_bytes,
+    s.last_analyze,s.last_autoanalyze,s.n_dead_tup::bigint AS dead_rows
+    FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace LEFT JOIN pg_stat_user_tables s ON s.relid=c.oid
+    WHERE c.relkind IN ('r','m','p') AND n.nspname NOT IN ('pg_catalog','information_schema') AND n.nspname NOT LIKE 'pg_toast%'
+    ORDER BY pg_total_relation_size(c.oid) DESC`),
+   db.query(`SELECT f.import_id AS cut_id,i.region,i.province,i.district,i.year,f.kind,f.filename,f.sha256,octet_length(f.original)::bigint AS bytes,pg_column_size(f.original)::bigint AS stored_bytes
+    FROM accreditation_files f JOIN accreditation_imports i ON i.id=f.import_id ORDER BY i.created_at,f.kind`),
+   db.query(`SELECT cut_id,month,filename,sha256,active,octet_length(original)::bigint AS bytes,pg_column_size(original)::bigint AS stored_bytes FROM commercial_monthly_imports ORDER BY month,created_at`),
+   db.query(`SELECT kind,to_char(period,'YYYY-MM') AS month,count(*)::int AS files,sum(octet_length(original))::bigint AS bytes,sum(pg_column_size(original))::bigint AS stored_bytes,
+    array_agg(filename ORDER BY filename) AS filenames FROM production_files GROUP BY kind,period ORDER BY kind,period`),
+   db.query(`SELECT i.id,i.region,i.province,i.district,i.year,i.scope_level,i.filters,i.data_as_of::text,i.created_at,i.active,coalesce(f.facts,0)::bigint AS facts
+    FROM accreditation_imports i LEFT JOIN (SELECT import_id,count(*) AS facts FROM accreditation_facts GROUP BY 1) f ON f.import_id=i.id ORDER BY i.created_at`),
+   db.query(`SELECT id,kind,to_char(period,'YYYY-MM') AS month,region_code,region,active,rows_read,facts,total::bigint AS total,ipress_reported,ipress_not_reported,created_at
+    FROM production_imports ORDER BY kind,period,region_code`),
+   db.query(`SELECT kind,to_char(min(period),'YYYY-MM') AS first_month,to_char(max(period),'YYYY-MM') AS last_month,count(DISTINCT period)::int AS months,
+    array_agg(DISTINCT region ORDER BY region) AS regions,sum(facts)::bigint AS facts
+    FROM production_imports WHERE active GROUP BY kind ORDER BY kind`),
+   db.query('SELECT day::text,database_bytes::bigint,original_bytes::bigint,facts_bytes::bigint FROM storage_samples ORDER BY day')]);
+  const n=(v:unknown)=>v==null?null:Number(v);
+  const num=(rows:any[],keys:string[])=>rows.map(r=>{const o={...r};for(const k of keys)if(k in o)o[k]=n(o[k]);return o;});
+  // Tabla física de cada tipo SUSALUD (mismo mapa que production-routes; sin importarlo para evitar dependencia circular).
+  const prodTable:Record<string,string>={B1:'production_outpatient',B2:'production_morbidity',C2:'production_morbidity',D2:'production_morbidity',C1:'production_emergency',D1:'production_hospital_services',E:'production_births',G:'production_procedures'};
+  const sizes=new Map(tables.rows.map((t:any)=>[t.name,Number(t.total_bytes)]));
+  const m=meta.rows[0];
+  await dataEvent(db,u,'exportar almacenamiento','exitoso',null,{tables:tables.rowCount});
+  const body={
+   format:'data-salud-peru/storage-export@1',measured_at:m.measured_at,timezone_note:'measured_at en UTC; los días de historial son fechas de Lima.',
+   database:{name:m.database,server_version:m.server_version,bytes:n(s.database_bytes)},
+   summary:{database_bytes:n(s.database_bytes),accreditation_original_bytes:n(s.original_bytes),production_original_bytes:n(s.production_original_bytes),
+    accreditation_facts_bytes:n(s.facts_bytes),accreditation_files:s.files,production_files:s.production_files,cuts:s.imports,active_cuts:s.active_imports,accreditation_facts:n(s.facts)},
+   tables:num(tables.rows,['estimated_rows','heap_bytes','toast_bytes','table_bytes','index_bytes','total_bytes','dead_rows']),
+   originals:{
+    accreditation:num(accFiles.rows,['bytes','stored_bytes']),
+    commercial_monthly:num(monthly.rows,['bytes','stored_bytes']),
+    production_by_kind_month:num(prodFiles.rows,['bytes','stored_bytes'])},
+   cuts:{accreditation:num(cuts.rows,['facts']),production:num(prodCuts.rows,['total'])},
+   production_periods:prodRanges.rows.map((r:any)=>({...r,facts:n(r.facts),table:prodTable[r.kind]??null,table_total_bytes:sizes.get(prodTable[r.kind])??null})),
+   history:num(history.rows,['database_bytes','original_bytes','facts_bytes']),
+   notes:['Tamaños en bytes. total_bytes = table_bytes (heap + TOAST + mapas) + index_bytes.',
+    'estimated_rows viene de pg_class.reltuples (estadística de ANALYZE): es aproximado y null si la tabla nunca se analizó.',
+    'bytes de originales = tamaño lógico del archivo; stored_bytes = tamaño guardado en PostgreSQL (puede estar comprimido en TOAST).',
+    'production_periods solo cuenta cortes activos; facts = filas normalizadas por tipo. production_morbidity comparte B2, C2 y D2.',
+    'history.original_bytes solo incluye originales de acreditaciones y subcoberturas, no los de producción.']};
+  const day=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Lima'}).format(new Date());
+  return reply.header('Content-Disposition',`attachment; filename="almacenamiento-${day}.json"`).type('application/json; charset=utf-8').send(JSON.stringify(body,null,1));
  });
  app.get('/api/data-center/imports',async(req,reply)=>{
   if(!await dataAuth(db,req,reply,true))return;

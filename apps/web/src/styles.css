@@ -93,6 +93,17 @@ table[mat-table] tr.market-selected:hover td { background: transparent; }
 .dc-heading h1 { font-size: 24px; margin: 2px 0 0; }
 .dc-heading small { color: var(--mat-sys-on-surface-variant); }
 .dc-panel { min-width: 0; }
+.dc-kpis { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,160px),1fr)); gap: 8px; }
+.dc-kpi { display: grid; align-content: start; gap: 2px; padding: 8px 12px; border: 1px solid var(--mat-sys-outline-variant); border-radius: 9px; background: var(--mat-sys-surface); min-width: 0; }
+.dc-kpi strong { font-size: 1.35rem; font-weight: 500; font-variant-numeric: tabular-nums; }
+.dc-kpi small { font-size: .8125rem; color: var(--mat-sys-on-surface-variant); }
+.dc-storage table { min-width: 560px; }
+.dc-storage td[mat-cell], .dc-storage th[mat-header-cell] { height: 36px; }
+.dc-share { display: flex; align-items: center; gap: 8px; min-width: 140px; }
+.dc-bar { flex: 1; height: 8px; border-radius: 4px; background: var(--mat-sys-surface-container-high); overflow: hidden; }
+.dc-bar > span { display: block; height: 100%; background: var(--mat-sys-primary); }
+.dc-share .number { min-width: 3.5em; }
+.dc-note { color: var(--mat-sys-on-surface-variant); }
 .dc-panel > .demo-stack, .dc-panel app-accreditations > .demo-stack { padding-top: 0; }
 .dc-panel app-accreditations > p { color: var(--mat-sys-on-surface-variant); font-size: 13px; margin: 0 0 10px; }
 .dc-panel .demo-fields { gap: 8px; grid-template-columns: repeat(auto-fit,minmax(min(100%,180px),1fr)); }
