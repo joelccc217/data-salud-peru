@@ -111,3 +111,48 @@ table[mat-table] tr.market-selected:hover td { background: transparent; }
 .dc-panel .demo-stack { gap: 8px; }
 .dc-panel .demo-grid { gap: 8px; }
 @media(max-width:599px) { .page-content { padding: 12px; } .dc-heading h1 { font-size: 22px; } }
+
+/* Producción SUSALUD: matriz de avance tabla × mes. */
+.pc { display: grid; gap: 10px; }
+.pc-head { display: flex; flex-wrap: wrap; gap: 12px 24px; align-items: flex-end; justify-content: space-between; }
+.pc-score { display: grid; gap: 6px; flex: 1 1 320px; max-width: 640px; }
+.pc-score h2 { margin: 0; font-size: 1.125rem; font-weight: 500; }
+.pc-pct { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 12px; }
+.pc-pct strong { font-size: 2.25rem; line-height: 1; font-weight: 500; color: var(--mat-sys-primary); font-variant-numeric: tabular-nums; }
+.pc-pct span { color: var(--mat-sys-on-surface-variant); }
+.pc-pct b { color: var(--mat-sys-on-surface); font-weight: 600; }
+.pc-filters { display: flex; flex-wrap: wrap; gap: 8px; }
+.pc-filters mat-form-field { width: 150px; }
+.pc-legend { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: .8125rem; color: var(--mat-sys-on-surface-variant); }
+.pc-legend span { display: inline-flex; align-items: center; gap: 6px; }
+.pc-legend .pc-cell { width: 20px; height: 20px; }
+.pc-legend .pc-cell mat-icon { font-size: 14px; width: 14px; height: 14px; }
+.pc-scroll { border: 1px solid var(--mat-sys-outline-variant); border-radius: 9px; }
+.pc-grid { border-collapse: separate; border-spacing: 0; min-width: 880px; width: 100%; font-size: .9375rem; }
+.pc-grid th, .pc-grid td { padding: 4px; text-align: center; border-bottom: 1px solid var(--mat-sys-outline-variant); }
+.pc-grid thead th { position: sticky; top: 0; z-index: 2; background: var(--mat-sys-surface-container-low); font-weight: 600; height: 32px; }
+.pc-grid tbody tr:last-child > *, .pc-grid tfoot > tr > * { border-bottom: 0; }
+.pc-grid tfoot > tr > * { background: var(--mat-sys-surface-container-low); border-top: 1px solid var(--mat-sys-outline-variant); }
+.pc-grid .pc-kind { position: sticky; left: 0; z-index: 1; text-align: left; padding-inline: 12px; background: var(--mat-sys-surface); min-width: 210px; max-width: 280px; font-weight: 400; }
+.pc-grid thead .pc-kind { z-index: 3; background: var(--mat-sys-surface-container-low); }
+.pc-grid tfoot .pc-kind { background: var(--mat-sys-surface-container-low); font-weight: 600; }
+.pc-kind b { display: inline-block; min-width: 2em; font-weight: 600; }
+.pc-kind span { color: var(--mat-sys-on-surface-variant); }
+.pc-prog { min-width: 190px; padding-inline: 12px; }
+.pc-prog .number:first-child { min-width: 3em; }
+.pc-col-future { color: var(--mat-sys-outline); }
+.pc-sum { font-variant-numeric: tabular-nums; color: var(--mat-sys-on-surface-variant); }
+.pc-sum-ok { color: var(--mat-sys-primary); font-weight: 600; }
+.pc-cell { display: inline-grid; place-items: center; width: 30px; height: 30px; border-radius: 7px; box-sizing: border-box; vertical-align: middle; font: inherit; padding: 0; }
+.pc-cell mat-icon { font-size: 18px; width: 18px; height: 18px; }
+.pc-ok { background: var(--mat-sys-primary); color: var(--mat-sys-on-primary); }
+.pc-miss { background: transparent; border: 1.5px dashed var(--mat-sys-error); color: var(--mat-sys-error); cursor: pointer; }
+.pc-miss mat-icon { opacity: .35; }
+.pc-miss:hover:not(:disabled), .pc-miss:focus-visible { background: var(--mat-sys-error-container); color: var(--mat-sys-on-error-container); }
+.pc-miss:hover mat-icon, .pc-miss:focus-visible mat-icon { opacity: 1; }
+.pc-miss:disabled { cursor: default; opacity: .5; }
+.pc-future { background: var(--mat-sys-surface-container-high); }
+.pc-target { color: var(--mat-sys-on-surface-variant); }
+.pc-section-title { margin: 8px 0 0; }
+.pc-section-title + .dc-note { margin: 0; }
+@media(max-width:599px) { .pc-grid .pc-kind { min-width: 0; } .pc-grid tbody .pc-kind span { display: none; } .pc-pct strong { font-size: 1.875rem; } }

@@ -80,6 +80,16 @@ export function productionRoutes(app:FastifyInstance,db:pg.Pool){
   return rows;
  });
 
+ // Cortes activos de un año (todas las regiones) para la matriz de avance tabla × mes, y el último mes cargado en cualquier año.
+ app.get<{Querystring:{year?:string}}>('/api/produccion/cobertura',async(req,reply)=>{
+  if(!await dataAuth(db,req,reply))return;
+  const year=Number(req.query.year);if(!Number.isInteger(year)||year<2000||year>2099)return reply.code(400).send({message:'Año inválido'});
+  const [cells,latest]=await Promise.all([
+   db.query(`SELECT kind,to_char(period,'YYYY-MM') AS period,region_code,total::text,ipress_reported,ipress_not_reported FROM production_imports WHERE active AND period>=make_date($1,1,1) AND period<make_date($1+1,1,1) ORDER BY period,kind,region_code`,[year]),
+   db.query(`SELECT to_char(max(period),'YYYY-MM') AS latest,array_agg(DISTINCT extract(year FROM period)::int) AS years FROM production_imports WHERE active`)]);
+  return {year,latest:latest.rows[0]?.latest??null,years:latest.rows[0]?.years??[],cells:cells.rows};
+ });
+
  app.post<{Params:{id:string};Body:{active:boolean;reason:string}}>('/api/produccion/imports/:id/status',{schema:{body:{type:'object',required:['active','reason'],additionalProperties:false,properties:{active:{type:'boolean'},reason:{type:'string',minLength:3,maxLength:500}}}}},async(req,reply)=>{
   const u=await dataAuth(db,req,reply,true);if(!u)return;
   if(!validId(req.params.id))return reply.code(400).send({message:'ID inválido'});
