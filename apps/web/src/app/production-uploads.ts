@@ -11,7 +11,7 @@ export type Preview={kind:string;label:string;totalLabel:string;period:string;fi
 type JobState={status:'queued'|'running'|'done'|'error';ahead:number;result?:any;message?:string};
 /** Estado de un archivo en la cola de carga. */
 export type UploadStatus='waiting'|'uploading'|'analyzing'|'ready'|'queued'|'importing'|'done'|'skipped'|'error';
-export type Upload={id:number;file:File;regions:string[];kind:string;expected?:{kind:string;period:string};status:UploadStatus;ahead:number;preview?:Preview;message?:string;imported?:string[]};
+export type Upload={id:number;name:string;file?:File;url?:string;regions:string[];kind:string;expected?:{kind:string;period:string};status:UploadStatus;ahead:number;preview?:Preview;message?:string;imported?:string[]};
 
 const ACTIVE:UploadStatus[]=['waiting','uploading','analyzing','queued','importing'];
 const sleep=(ms:number)=>new Promise(r=>setTimeout(r,ms));
@@ -40,11 +40,19 @@ export class ProductionUploads{
  /** Agrega archivos: cada uno se previsualiza solo, en orden. Con varios archivos el tipo se detecta por cabecera y nombre. */
  add(files:File[],regions:string[],kind:string,expected?:{kind:string;period:string}){
   const many=files.length>1;
-  const added=files.map(file=>{
+  this.push(files.map(file=>{
    const ok=/\.(csv|csv\.gz|gz)$/i.test(file.name);
-   return {id:++this.seq,file,regions:[...regions],kind:many?'':kind,expected:many?undefined:expected,ahead:0,
+   return {id:++this.seq,name:file.name,file,regions:[...regions],kind:many?'':kind,expected:many?undefined:expected,ahead:0,
     status:(ok?'waiting':'error') as UploadStatus,message:ok?undefined:'Formato no admitido: usa el .csv.gz o .csv de SUSALUD'};
-  });
+  }));
+ }
+ /** Agrega enlaces de datos.susalud.gob.pe: el servidor descarga cada archivo y sigue el mismo camino que uno subido. */
+ addLinks(links:{url:string;kind?:string;period?:string}[],regions:string[]){
+  this.push(links.map(l=>({id:++this.seq,name:decodeURIComponent(l.url.split('/').pop()??l.url),url:l.url,regions:[...regions],kind:'',
+   expected:l.kind&&l.period?{kind:l.kind,period:l.period}:undefined,ahead:0,status:'waiting' as UploadStatus})));
+ }
+ private push(added:Upload[]){
+  if(!added.length)return;
   this.items.update(l=>[...l.filter(i=>!(['done','skipped','error'].includes(i.status))),...added]);
   this.run();
  }
@@ -69,21 +77,23 @@ export class ProductionUploads{
   this.finish();
  }
 
- private params(i:Upload){let p=new HttpParams().set('filename',i.file.name).set('regions',i.regions.join(','));if(i.kind)p=p.set('kind',i.kind);return p;}
+ private params(i:Upload){let p=new HttpParams().set('filename',i.preview?.filename??i.name).set('regions',i.regions.join(','));if(i.kind)p=p.set('kind',i.kind);return p;}
 
  private async analyze(i:Upload){
   this.patch(i.id,{status:'uploading'});
   try{
-   const {job}=await firstValueFrom(this.http.post<{job:string}>('/api/produccion/preview',i.file,{params:this.params(i),headers:{'Content-Type':'application/octet-stream'}}));
+   const {job}=await firstValueFrom(i.file
+    ?this.http.post<{job:string}>('/api/produccion/preview',i.file,{params:this.params(i),headers:{'Content-Type':'application/octet-stream'}})
+    :this.http.post<{job:string}>('/api/produccion/preview-url',null,{params:this.params(i).set('url',i.url!)}));
    if(!this.get(i.id))return;
    this.patch(i.id,{status:'analyzing'});
    const p=await this.wait(job,i.id) as Preview;
    const dup=this.items().find(o=>o.id!==i.id&&o.preview&&o.preview.kind===p.kind&&o.preview.period===p.period&&!['error','skipped'].includes(o.status)&&o.regions.join()===i.regions.join());
-   if(dup)this.patch(i.id,{status:'skipped',preview:p,message:`Mismo tipo y mes que ${dup.file.name}: no se importa dos veces`});
+   if(dup)this.patch(i.id,{status:'skipped',preview:p,message:`Mismo tipo y mes que ${dup.name}: no se importa dos veces`});
    else if(p.alreadyLoaded.length&&p.alreadyLoaded.length===p.regions.length)this.patch(i.id,{status:'skipped',preview:p,message:'Ya estaba cargado'});
    else if(!p.regions.length)this.patch(i.id,{status:'skipped',preview:p,message:'El archivo no tiene filas de las regiones elegidas'});
    else this.patch(i.id,{status:'ready',preview:p});
-  }catch(e:any){this.patch(i.id,{status:'error',message:e?.error?.message??e?.message??'No se pudo leer el archivo'});}
+  }catch(e:any){const message=e?.error?.message??e?.message??'No se pudo leer el archivo';this.patch(i.id,{status:i.url&&message.startsWith('No publicado en SUSALUD')?'skipped':'error',message});}
  }
 
  private async import(i:Upload){

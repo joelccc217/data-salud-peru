@@ -6,6 +6,7 @@ import {MatFormFieldModule} from '@angular/material/form-field';
 import {MatSelectModule} from '@angular/material/select';
 import {MatIconModule} from '@angular/material/icon';
 import {MatProgressBarModule} from '@angular/material/progress-bar';
+import {MatButtonModule} from '@angular/material/button';
 import {GlobalFilters,departments} from './filters';
 import {monthLabel} from './date-format';
 
@@ -27,11 +28,13 @@ function shift(ym:string,n:number){const [y,m]=ym.split('-').map(Number),d=new D
  * Matriz de avance de la producción SUSALUD: una fila por tabla (B1…G) y una columna por mes del año elegido,
  * para la región de los filtros globales. Una celda faltante prepara la carga de esa tabla y mes.
  */
-@Component({selector:'app-production-coverage',standalone:true,imports:[FormsModule,MatFormFieldModule,MatSelectModule,MatIconModule,MatProgressBarModule],templateUrl:'./production-coverage.html'})
+@Component({selector:'app-production-coverage',standalone:true,imports:[FormsModule,MatButtonModule,MatFormFieldModule,MatSelectModule,MatIconModule,MatProgressBarModule],templateUrl:'./production-coverage.html'})
 export class ProductionCoverage implements OnChanges{
  private http=inject(HttpClient);private filters=inject(GlobalFilters);
  @Input() kinds:Kind[]=[];@Input() defaultRegion='16';@Input() disabled=false;
  @Output() prepare=new EventEmitter<Target>();
+ /** Descargar de SUSALUD todos los meses faltantes de la región y año a la vista. */
+ @Output() fetchMissing=new EventEmitter<Target[]>();
  readonly regions=Object.entries(departments).map(([code,name])=>({code,name}));
  readonly months=MONTHS;
  year=new Date().getFullYear();years:number[]=[this.year];region='';data:Coverage|null=null;error='';loading=false;
@@ -69,7 +72,8 @@ export class ProductionCoverage implements OnChanges{
  title(r:{kind:Kind},c:{period:string;state:State;cell?:Cell}){
   const base=`${r.kind.kind} · ${monthLabel(c.period)} · ${this.regionName}: `;
   if(c.cell)return base+`cargado, ${Number(c.cell.total).toLocaleString('es-PE')} ${r.kind.totalLabel.toLowerCase()}, IPRESS con dato ${c.cell.ipress_reported} / sin dato ${c.cell.ipress_not_reported}`;
-  return base+(c.state==='miss'?'falta cargar. Clic para preparar la carga':'aún no publicado por SUSALUD');
+  return base+(c.state==='miss'?'falta cargar. Clic para descargarlo de SUSALUD':'aún no publicado por SUSALUD');
  }
  pick(kind:string,period:string){this.prepare.emit({kind,period,region:this.region});}
+ missing():Target[]{return this.rows.flatMap(r=>r.cells.filter(c=>c.state==='miss').map(c=>({kind:r.kind.kind,period:c.period,region:this.region})));}
 }

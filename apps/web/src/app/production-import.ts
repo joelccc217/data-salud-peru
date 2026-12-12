@@ -22,7 +22,7 @@ export class ProductionImport implements OnInit{
  config:Config|null=null;regions:string[]=['16'];kind='';history:any[]=[];
  @ViewChild('coverage') coverage?:ProductionCoverage;@ViewChild('inputFile') inputFile?:ElementRef<HTMLInputElement>;@ViewChild('form',{read:ElementRef}) form?:ElementRef<HTMLElement>;
  target:Target|null=null;
- busy=false;error='';deactivating='';reason='';monthLabel=monthLabel;dragging=false;
+ busy=false;error='';note='';links='';deactivating='';reason='';monthLabel=monthLabel;dragging=false;
  /** Archivo cuyo detalle se muestra: el elegido o, si hay uno solo, ese. */
  readonly selectedId=signal<number|null>(null);
  readonly selected=computed(()=>{const l=this.uploads.items();return l.find(i=>i.id===this.selectedId())??(l.length===1?l[0]:undefined);});
@@ -45,17 +45,36 @@ export class ProductionImport implements OnInit{
   const t=this.target;this.uploads.add(files,this.regions,this.kind,t?{kind:t.kind,period:t.period}:undefined);
   this.target=null;this.selectedId.set(null);
  }
- /** Celda faltante de la matriz: fija tipo, región y mes esperado, y abre el selector de archivo en el mismo clic. */
- prepare(t:Target){
-  this.target=t;this.kind=t.kind;this.regions=[t.region];this.error='';
-  this.form?.nativeElement.scrollIntoView({behavior:'smooth',block:'start'});
-  const i=this.inputFile?.nativeElement;if(i){i.value='';i.click();}
+ /**
+  * Celda faltante de la matriz: si se conoce el nombre del archivo en SUSALUD, el servidor lo descarga en el mismo clic;
+  * si no, abre el selector de archivo con tipo, región y mes ya fijados.
+  */
+ async prepare(t:Target){
+  this.error='';
+  const pick=()=>{this.target=t;this.kind=t.kind;this.regions=[t.region];this.form?.nativeElement.scrollIntoView({behavior:'smooth',block:'start'});const i=this.inputFile?.nativeElement;if(i){i.value='';i.click();}};
+  try{if(await this.fetch([t]))return;}catch{}
+  pick();
+ }
+ /** Descarga de SUSALUD los meses pedidos. Devuelve cuántos se encolaron; avisa qué tablas no tienen nombre conocido. */
+ async fetch(ts:Target[]){
+  if(!ts.length)return 0;this.error='';this.note='';
+  const r=await firstValueFrom(this.http.post<{links:{kind:string;period:string;url:string}[];unknown:string[]}>('/api/produccion/susalud/enlaces',{items:ts.map(t=>({kind:t.kind,period:t.period}))}));
+  if(r.links.length){this.regions=[ts[0].region];this.uploads.addLinks(r.links,this.regions);this.selectedId.set(null);this.form?.nativeElement.scrollIntoView({behavior:'smooth',block:'start'});}
+  if(r.unknown.length&&ts.length>1)this.note=`No se conoce aún el nombre del archivo en SUSALUD de ${r.unknown.join(', ')}: pega un enlace de esa tabla (o sube un archivo con su nombre original) y desde entonces se descargará sola.`;
+  return r.links.length;
+ }
+ async fetchMissing(ts:Target[]){try{await this.fetch(ts);}catch(e:any){this.error=e.error?.message??'No se pudieron preparar las descargas';}}
+ /** Enlaces pegados (uno por línea o separados por espacios). */
+ addLinks(){
+  const urls=this.links.split(/\s+/).map(x=>x.trim()).filter(Boolean);if(!urls.length)return;
+  if(!this.regions.length){this.error='Elige al menos una región';return;}
+  this.uploads.addLinks(urls.map(url=>({url})),this.regions);this.links='';this.selectedId.set(null);
  }
  all(){this.regions=this.config?.departments.map(d=>d.code)??[];}
  status(u:Upload){
   switch(u.status){
-   case 'waiting':return 'En espera';case 'uploading':return 'Subiendo';
-   case 'analyzing':return u.ahead?`Analizando (${u.ahead} antes en el servidor)`:'Analizando';
+   case 'waiting':return 'En espera';case 'uploading':return u.url?'Pidiendo a SUSALUD':'Subiendo';
+   case 'analyzing':{const w=u.url?'Descargando y analizando':'Analizando';return u.ahead?`${w} (${u.ahead} antes en el servidor)`:w;}
    case 'ready':return 'Listo para importar';case 'queued':return 'En cola para importar';
    case 'importing':return u.ahead?`Importando (${u.ahead} antes en el servidor)`:'Importando';
    case 'done':return 'Importado';case 'skipped':return 'Omitido';default:return 'Error';

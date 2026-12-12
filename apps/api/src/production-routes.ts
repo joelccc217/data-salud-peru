@@ -1,6 +1,7 @@
 import type {FastifyInstance} from 'fastify';
 import type pg from 'pg';
-import {dataAuth,dataEvent,validId} from './data-center.js';
+import {dataAuth,dataEvent,validId,type Actor} from './data-center.js';
+import {allowedUrl,download,susaludLinks} from './susalud-download.js';
 import {parseProduction,parseRegions,summarize,departments,kindLabels,totalLabels,productionKinds,type ProductionKind,PRODUCTION_MAX_BYTES,PRODUCTION_PARSER_VERSION} from './production-parser.js';
 import {storeProduction} from './production-store.js';
 import {chapters,chapterSql} from './morbidity-routes.js';
@@ -38,6 +39,43 @@ export function productionRoutes(app:FastifyInstance,db:pg.Pool){
   return parseProduction(body,String(q.filename??'').slice(0,240)||'archivo.csv',parseRegions(q.regions),q.kind||undefined);
  };
 
+ // Previsualiza un archivo ya guardado en disco (subido o descargado de SUSALUD). Si falla, se descarta.
+ const previewStaged=async(u:Actor,q:UploadQuery,sha:string,bytes:number,source?:string)=>{
+  const m={filename:String(q.filename??'').slice(0,240),kind:String(q.kind??'').slice(0,4),regions:String(q.regions??'').slice(0,200),bytes,...(source?{source}:{})};
+  try{
+   const b=await parse(q,await readStaged(sha));
+   const active=await db.query('SELECT region_code,file_sha256=$3 AND parser_version=$4 AS same FROM production_imports WHERE kind=$1 AND period=$2 AND active',[b.kind,b.period+'-01',b.sha256,PRODUCTION_PARSER_VERSION]);
+   const s=summarize(b);
+   await dataEvent(db,u,'previsualizar_produccion','exitoso',null,{...m,kind:b.kind,period:b.period,regions:s.regions.map(r=>r.code),warnings:b.warnings});
+   const mine=active.rows.filter(r=>b.regions.has(r.region_code));
+   return {...s,staged:sha,replaces:mine.filter(r=>!r.same).map(r=>r.region_code),alreadyLoaded:mine.filter(r=>r.same).map(r=>r.region_code)};
+  }catch(e){
+   await dropStaged(sha);
+   await dataEvent(db,u,'previsualizar_produccion','rechazado',null,{...m,message:e instanceof Error?e.message:'Archivo inválido'});
+   throw e;
+  }
+ };
+
+ // Enlaces de SUSALUD para las tablas y meses que faltan (los arma con el prefijo de nombre de cada tabla).
+ app.post<{Body:{items:{kind:string;period:string}[]}}>('/api/produccion/susalud/enlaces',{schema:{body:{type:'object',required:['items'],additionalProperties:false,properties:{items:{type:'array',maxItems:200,items:{type:'object',required:['kind','period'],additionalProperties:false,properties:{kind:{type:'string',maxLength:2},period:{type:'string',maxLength:7}}}}}}}},async(req,reply)=>{
+  if(!await dataAuth(db,req,reply,true))return;
+  return susaludLinks(db,req.body.items);
+ });
+
+ // Descarga de SUSALUD en el servidor y previsualiza: mismo trabajo en cola que un archivo subido.
+ app.post<{Querystring:UploadQuery&{url?:string}}>('/api/produccion/preview-url',{config:{rateLimit:{max:60,timeWindow:'1 minute'}}},async(req,reply)=>{
+  const u=await dataAuth(db,req,reply,true);if(!u)return;
+  const q={...req.query};
+  try{allowedUrl(String(q.url??''));parseRegions(q.regions);}catch(e){return reply.code(400).send({message:(e as Error).message});}
+  const job=enqueue(u.id,'preview',String(q.url),async()=>{
+   const d=await download(String(q.url));
+   const sha=createHash('sha256').update(d.buf).digest('hex');
+   await stage(sha,d.buf);
+   return {...await previewStaged(u,{...q,filename:d.filename},sha,d.buf.length,d.source),filename:d.filename};
+  });
+  return reply.code(202).send({job:job.id});
+ });
+
  app.get('/api/produccion/config',async(req,reply)=>{
   if(!await dataAuth(db,req,reply))return;
   return {departments:Object.entries(departments).sort(([a],[b])=>a.localeCompare(b)).map(([code,name])=>({code,name})),defaultRegions:parseRegions(undefined),kinds:productionKinds.map(k=>({kind:k,label:kindLabels[k],totalLabel:totalLabels[k]})),maxBytes:PRODUCTION_MAX_BYTES};
@@ -51,20 +89,7 @@ export function productionRoutes(app:FastifyInstance,db:pg.Pool){
   try{parseRegions(req.query.regions);}catch(e){return reply.code(400).send({message:(e as Error).message});}
   const q={...req.query},body=req.body,sha=createHash('sha256').update(body).digest('hex');
   await stage(sha,body);
-  const job=enqueue(u.id,'preview',String(q.filename??''),async()=>{
-   try{
-    const b=await parse(q,await readStaged(sha));
-    const active=await db.query('SELECT region_code,file_sha256=$3 AND parser_version=$4 AS same FROM production_imports WHERE kind=$1 AND period=$2 AND active',[b.kind,b.period+'-01',b.sha256,PRODUCTION_PARSER_VERSION]);
-    const s=summarize(b);
-    await dataEvent(db,u,'previsualizar_produccion','exitoso',null,{...meta(q,body),kind:b.kind,period:b.period,regions:s.regions.map(r=>r.code),warnings:b.warnings});
-    const mine=active.rows.filter(r=>b.regions.has(r.region_code));
-    return {...s,staged:sha,replaces:mine.filter(r=>!r.same).map(r=>r.region_code),alreadyLoaded:mine.filter(r=>r.same).map(r=>r.region_code)};
-   }catch(e){
-    await dropStaged(sha);
-    await dataEvent(db,u,'previsualizar_produccion','rechazado',null,{...meta(q,body),message:e instanceof Error?e.message:'Archivo inválido'});
-    throw e;
-   }
-  });
+  const job=enqueue(u.id,'preview',String(q.filename??''),()=>previewStaged(u,q,sha,body.length));
   return reply.code(202).send({job:job.id});
  });
 
