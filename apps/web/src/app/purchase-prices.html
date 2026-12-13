@@ -1,0 +1,93 @@
+<section class="market-page">
+<header class="market-header"><div><h1>Precios de compra</h1>
+<p>Compra por proveedor frente a la referencia Kairos (PVF: venta a farmacia · PPS: público sugerido). Precios por presentación, con IGV, vigentes a la última extracción de cada producto.</p></div>
+<div class="market-actions"><button mat-stroked-button type="button" (click)="load()" [disabled]="busy"><mat-icon>refresh</mat-icon>Actualizar</button></div></header>
+@if(busy){<mat-progress-bar mode="indeterminate" aria-label="Cargando precios"/>}
+@if(error){<app-error-notice [message]="error" [busy]="busy" (retry)="load()"/>}
+@if(message){<p role="status" class="market-note">{{message}}</p>}
+
+@if(data;as d){
+@let k=kpis;
+<div class="prod-kpis-wrap"><div class="prod-kpis" role="group" aria-label="Filtrar productos" style="--n:5;--half:5">
+<button type="button" class="prod-kpi" [attr.aria-pressed]="focus==='todos'" (click)="focus='todos'"><span class="prod-kpi-head"><span>Productos con precio</span><mat-icon aria-hidden="true">inventory_2</mat-icon></span>
+<strong>{{k.total|number}}</strong><small>{{d.suppliers.length}} proveedor(es) · {{d.kairos.length|number}} presentaciones Kairos</small>@if(k.last){<small>Última extracción {{date(k.last)}}</small>}</button>
+<button type="button" class="prod-kpi" [attr.aria-pressed]="focus==='sin-vinculo'" (click)="setFocus('sin-vinculo')"><span class="prod-kpi-head"><span>Vinculados a Kairos</span><mat-icon aria-hidden="true">link</mat-icon></span>
+<strong>{{k.linked|number}} de {{k.total|number}}</strong><small>{{k.total?(100*k.linked/k.total|number:'1.0-0'):0}} % · clic: ver {{k.total-k.linked|number}} sin vincular</small></button>
+<button type="button" class="prod-kpi" [attr.aria-pressed]="focus==='vinculados'" (click)="setFocus('vinculados')"><span class="prod-kpi-head"><span>Margen bruto vs PPS</span><mat-icon aria-hidden="true">payments</mat-icon></span>
+@if(k.pps.n){<strong>S/ {{k.pps.soles|number:'1.2-2'}}</strong><small>{{k.pps.pct|number:'1.1-1'}} % del PPS por presentación · {{k.pps.n}} con PPS</small>}@else{<strong>—</strong><small>Vincula productos con PPS en Kairos</small>}
+@if(k.pvf.n){<small>Compra S/ {{k.pvf.soles|number:'1.2-2'}} ({{k.pvf.pct|number:'1.1-1'}} %) bajo el PVF · {{k.pvf.n}} con PVF</small>}</button>
+<button type="button" class="prod-kpi" [attr.aria-pressed]="focus==='bonificacion'" (click)="setFocus('bonificacion')"><span class="prod-kpi-head"><span>Con bonificación</span><mat-icon aria-hidden="true">redeem</mat-icon></span>
+<strong>{{k.bonus.n|number}}</strong>@if(k.bonus.n){<small>Costo baja S/ {{k.bonus.soles|number:'1.2-2'}} ({{k.bonus.pct|number:'1.1-1'}} %) por unidad, en promedio</small>}<small>Sujetas a disponibilidad</small></button>
+<button type="button" class="prod-kpi" [attr.aria-pressed]="focus==='cambio'" (click)="setFocus('cambio')"><span class="prod-kpi-head"><span>Cambio vs carga anterior</span><mat-icon aria-hidden="true">swap_vert</mat-icon></span>
+<strong>{{k.changed|number}}</strong><small>{{k.up}} subieron · {{k.down}} bajaron</small></button>
+</div></div>
+
+<div class="market-controls">
+<mat-form-field appearance="outline" subscriptSizing="dynamic"><mat-label>Proveedor</mat-label><mat-select [(ngModel)]="supplier"><mat-option value="">Todos</mat-option>@for(s of d.suppliers;track s.code){<mat-option [value]="s.code">{{s.name}}@if(s.last_on){ · {{date(s.last_on)}}}</mat-option>}</mat-select></mat-form-field>
+<mat-form-field appearance="outline" subscriptSizing="dynamic" class="ipress-search"><mat-label>Buscar producto, código, molécula o laboratorio</mat-label><mat-icon matPrefix>search</mat-icon><input matInput [(ngModel)]="query" maxlength="80" autocomplete="off"></mat-form-field>
+</div>
+
+<mat-card appearance="outlined"><mat-card-content class="market-content">
+<div class="market-pane-head"><h3>Compra por proveedor</h3><small>{{items.length|number}} productos@if(focus!=='todos'){ · filtro: {{focus}}}</small></div>
+<div class="market-scroll price-scroll" tabindex="0" role="region" aria-label="Precios de compra por proveedor"><table class="home-table">
+<thead><tr><th>Producto</th><th class="number">Precio</th><th class="number">Precio C/E</th><th class="number">Tachado</th><th>Escala / bonificación</th><th>Kairos (misma presentación)</th><th class="number">PVF</th><th class="number">PPS</th><th class="number">Margen vs PPS</th><th class="number">Variación</th><th>Venc. mín.</th></tr></thead>
+<tbody>@for(i of items;track i.supplier+i.code){<tr>
+<td><span>{{i.product}}</span><small class="market-code">{{supplierName(i.supplier)}} {{i.code}}@if(i.line){ · {{i.line}}}@if(i.molecule){ · {{i.molecule}}}@if(i.prescription){ · con receta} · {{date(i.captured_on)}}</small>@if(i.alert){<small class="price-alert">{{i.alert}}</small>}</td>
+<td class="number">@if(i.price!==null){S/ {{i.price|number:'1.2-2'}}}@else{—}</td>
+<td class="number">@if(i.cash_price!==null){S/ {{i.cash_price|number:'1.2-2'}}@if(i.cashSaving?.soles){<small class="market-code">−S/ {{i.cashSaving!.soles|number:'1.2-2'}} ({{i.cashSaving!.pct|number:'1.1-1'}} %)</small>}}@else{—}</td>
+<td class="number">@if(i.list_price!==null){S/ {{i.list_price|number:'1.2-2'}}@if(i.listDiscount){<small class="market-code">{{i.listDiscount.pct|number:'1.0-0'}} % dto.</small>}}@else{—}</td>
+<td>@if(i.tier){<span>Desde {{i.tier.desde}}: S/ {{i.tier.precio|number:'1.2-2'}}</span>@if(i.tier.ahorro){<small class="market-code">−S/ {{i.tier.ahorro.soles|number:'1.2-2'}} ({{i.tier.ahorro.pct|number:'1.1-1'}} %)</small>}}
+@if(i.bonus){<span>{{i.bonus.requerida}} + {{i.bonus.bonificada}}@if(i.bonus.costo!==null){: S/ {{i.bonus.costo|number:'1.2-2'}} c/u}</span>@if(i.bonus.ahorro){<small class="market-code">−{{i.bonus.ahorro.pct|number:'1.1-1'}} % por unidad</small>}}
+@if(!i.tier&&!i.bonus){—}</td>
+<td class="price-link">@if(admin()){<mat-form-field appearance="outline" subscriptSizing="dynamic"><mat-label>{{i.kairos?'Vinculado':'Sin vincular'}}</mat-label>
+<mat-select [value]="i.kairos?.key??null" (selectionChange)="link(i,$event.value)" [disabled]="busy" panelWidth="">
+<mat-option [value]="null">Sin vincular</mat-option>
+@if(candidates(i).length){<mat-optgroup label="Misma molécula">@for(c of candidates(i);track c.key){<mat-option [value]="c.key">{{kLabel(c)}}</mat-option>}</mat-optgroup>}
+<mat-optgroup label="Otras presentaciones">@for(c of others(i);track c.key){<mat-option [value]="c.key">{{kLabel(c)}}</mat-option>}</mat-optgroup>
+</mat-select></mat-form-field>}
+@else if(i.kairos){<span>{{i.kairos.product}}</span>}@else{—}
+@if(i.kairos){<small class="market-code">{{i.kairos.presentation}}@if(i.kairos.laboratory){ · {{i.kairos.laboratory}}}@if(i.kairos.shown_on){ · Kairos {{date(i.kairos.shown_on)}}}</small>}</td>
+<td class="number">@if(i.kairos?.pvf!=null){S/ {{i.kairos!.pvf|number:'1.2-2'}}@if(i.vsPvf){<small class="market-code">{{i.vsPvf.soles>=0?'Ahorro':'Sobre PVF'}} S/ {{(i.vsPvf.soles<0?-i.vsPvf.soles:i.vsPvf.soles)|number:'1.2-2'}} ({{i.vsPvf.pct|number:'1.1-1'}} %)</small>}}@else{—}</td>
+<td class="number">@if(i.kairos?.pps!=null){S/ {{i.kairos!.pps|number:'1.2-2'}}}@else{—}</td>
+<td class="number">@if(i.vsPps){<strong [class.price-neg]="i.vsPps.soles<0">S/ {{i.vsPps.soles|number:'1.2-2'}}</strong><small class="market-code">{{i.vsPps.pct|number:'1.1-1'}} % del PPS</small>}@else{—}</td>
+<td class="number">@if(i.change){<span [class.price-neg]="i.change.soles>0">{{i.change.soles>0?'+':''}}S/ {{i.change.soles|number:'1.2-2'}}</span><small class="market-code">{{i.change.pct??0|number:'1.1-1'}} % · antes S/ {{i.change.prev|number:'1.2-2'}} ({{date(i.change.prev_on)}})</small>}@else{—}</td>
+<td>{{expiry(i.min_expiry)}}</td>
+</tr>}@empty{<tr><td colspan="11">@if(d.items.length){Ningún producto coincide con el filtro.}@else{Aún no hay precios de proveedor cargados.@if(admin()){ Carga un archivo abajo.}}</td></tr>}</tbody></table></div>
+<p class="market-note">Margen vs PPS = PPS − precio de compra (crédito), por presentación. El vínculo con Kairos lo confirma un administrador: solo vincula la misma presentación (mismo contenido), no solo la misma molécula.</p>
+</mat-card-content></mat-card>
+
+<mat-card appearance="outlined"><mat-card-content class="market-content">
+<div class="market-pane-head"><h3>Referencia Kairos</h3><small>{{kairos.length|number}} presentaciones · precio más reciente de cada una</small></div>
+<div class="market-scroll price-scroll" tabindex="0" role="region" aria-label="Precios Kairos"><table class="home-table">
+<thead><tr><th>Producto</th><th>Presentación</th><th class="number">PVF</th><th class="number">PPS</th><th class="number">Margen farmacia</th><th>Fecha Kairos</th><th>Compra vinculada</th></tr></thead>
+<tbody>@for(r of kairos;track r.key){<tr>
+<td><span>{{r.product}}</span><small class="market-code">{{r.laboratory}}@if(r.molecule){ · {{r.molecule}}}@if(r.action){ · {{r.action}}}@if(r.otc){ · venta libre}</small>@if(r.alert){<small class="price-alert">{{r.alert}}</small>}</td>
+<td>{{r.presentation??'—'}}</td>
+<td class="number">@if(r.pvf!==null){S/ {{r.pvf|number:'1.2-2'}}}@else{—}</td>
+<td class="number">@if(r.pps!==null){S/ {{r.pps|number:'1.2-2'}}}@else{—}</td>
+<td class="number">@if(r.pvf!==null&&r.pps){S/ {{r.pps-r.pvf|number:'1.2-2'}}<small class="market-code">{{100*(r.pps-r.pvf)/r.pps|number:'1.1-1'}} % del PPS</small>}@else{—}</td>
+<td>{{date(r.shown_on)}}</td>
+<td>{{linkedTo(r.key).join(', ')||'—'}}</td></tr>}
+@empty{<tr><td colspan="7">Sin precios Kairos cargados.</td></tr>}</tbody></table></div>
+</mat-card-content></mat-card>
+
+@if(admin()){
+<mat-card appearance="outlined"><mat-card-content class="market-content">
+<div class="market-pane-head"><h3>Cargar precios</h3><small>JSON con fecha_extraccion, lista kairos y una clave por proveedor con fichas (ej. dimexa)</small></div>
+<div class="demo-actions"><input type="file" accept=".json,application/json" (change)="choose($event)" [disabled]="busy" aria-label="Archivo de precios"></div>
+@if(pv){
+<p>Extracción del {{date(pv.captured_on)}} · {{pv.kairos|number}} presentaciones Kairos@for(s of pv.suppliers;track s.code){ · {{s.records|number}} productos de {{supplierName(s.code)}}@if(!s.known){ (proveedor nuevo)}}.</p>
+@for(s of pv.suppliers;track s.code){<p class="market-note">{{supplierName(s.code)}}: {{s.fresh}} códigos nuevos · {{s.up}} suben · {{s.down}} bajan frente al precio vigente.@if(s.carts){ {{s.carts}} carrito(s) del archivo no se cargan: son pedidos, no listas de precio.}</p>}
+@if(pv.warningCount){<details><summary>{{pv.warningCount}} aviso(s)</summary><ul>@for(w of pv.warnings;track $index){<li>{{w}}</li>}</ul></details>}
+@if(pv.loaded){<p role="status">Este archivo ya se cargó ({{pv.loaded.filename}}, {{pv.loaded.loaded_at|date:'dd-MM-yyyy HH:mm':'-0500'}}).</p>}
+@else{<div class="demo-actions"><button mat-flat-button type="button" (click)="confirm()" [disabled]="busy">Confirmar carga</button><button mat-button type="button" (click)="pv=null;file=null">Cancelar</button></div>}}
+@if(d.files.length){<h4>Cargas</h4>
+<div class="market-scroll" tabindex="0" role="region" aria-label="Historial de cargas de precios"><table class="home-table">
+<thead><tr><th>Archivo</th><th>Contenido</th><th>Cargado (Perú)</th><th></th></tr></thead>
+<tbody>@for(f of d.files;track f.id){<tr><td>{{f.filename}}<small class="market-code">{{f.bytes/1024|number:'1.0-0'}} KB · {{f.loaded_by}}</small></td>
+<td>@for(l of f.lists;track $index){<div>{{l.source==='kairos'?'Kairos':supplierName(l.supplier!)}}: {{l.records|number}} · extracción {{date(l.captured_on)}}</div>}</td>
+<td>{{f.loaded_at|date:'dd-MM-yyyy HH:mm':'-0500'}}</td>
+<td><button mat-button type="button" (click)="remove(f.id,f.filename)" [disabled]="busy"><mat-icon>delete</mat-icon>Eliminar</button></td></tr>}</tbody></table></div>}
+</mat-card-content></mat-card>}
+}
+</section>
