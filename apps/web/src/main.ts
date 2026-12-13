@@ -29,20 +29,22 @@ import {GlobalFilters} from './app/filters';
 import {IpressProfile} from './app/ipress-profile';
 import {HomeSummary} from './app/home-summary';
 import {UsersAdmin} from './app/users-admin';
+import {PurchasePrices} from './app/purchase-prices';
 import {SessionEvents, sessionInterceptor} from './app/session';
 import {cacheInterceptor} from './app/http-cache';
-type Page='users'|'home'|'accreditations'|'production'|'data-center'|'field'|'morbidity'|'ipress';
-const routes:Record<Page,{path:string;title:string}>={home:{path:'/',title:'Inicio'},field:{path:'/campo',title:'Inteligencia de campo'},morbidity:{path:'/morbilidad',title:'Explorador de morbilidad'},accreditations:{path:'/mercado',title:'Mercado sanitario'},ipress:{path:'/ipress',title:'Ficha IPRESS'},production:{path:'/produccion',title:'Producción asistencial'},'data-center':{path:'/centro-datos',title:'Centro de datos'},users:{path:'/usuarios',title:'Usuarios'}};
+type Page='prices'|'users'|'home'|'accreditations'|'production'|'data-center'|'field'|'morbidity'|'ipress';
+const routes:Record<Page,{path:string;title:string}>={home:{path:'/',title:'Inicio'},field:{path:'/campo',title:'Inteligencia de campo'},morbidity:{path:'/morbilidad',title:'Explorador de morbilidad'},accreditations:{path:'/mercado',title:'Mercado sanitario'},ipress:{path:'/ipress',title:'Ficha IPRESS'},production:{path:'/produccion',title:'Producción asistencial'},prices:{path:'/precios',title:'Precios de compra'},'data-center':{path:'/centro-datos',title:'Centro de datos'},users:{path:'/usuarios',title:'Usuarios'}};
 /** Menú lateral: análisis primero; campo y administración aparte. */
 const nav:{label:string;admin?:boolean;items:{page:Page;icon:string}[]}[]=[
  {label:'ANÁLISIS',items:[{page:'home',icon:'home'},{page:'accreditations',icon:'analytics'},{page:'production',icon:'medical_services'},{page:'morbidity',icon:'query_stats'},{page:'ipress',icon:'local_hospital'}]},
+ {label:'COMPRAS',items:[{page:'prices',icon:'sell'}]},
  {label:'CAMPO',items:[{page:'field',icon:'qr_code_scanner'}]},
  {label:'ADMINISTRACIÓN',admin:true,items:[{page:'data-center',icon:'storage'},{page:'users',icon:'manage_accounts'}]}];
-const sections:Partial<Record<Page,string>>={accreditations:'Análisis',production:'Análisis',morbidity:'Análisis',ipress:'Análisis',field:'Campo','data-center':'Administración',users:'Administración'};
+const sections:Partial<Record<Page,string>>={accreditations:'Análisis',production:'Análisis',morbidity:'Análisis',ipress:'Análisis',prices:'Compras',field:'Campo','data-center':'Administración',users:'Administración'};
 const filtered:Page[]=['home','accreditations','production','morbidity','ipress'];
 const pageFor=(path:string)=>(Object.keys(routes) as Page[]).find(p=>routes[p].path===path.replace(/\/+$/,'')||(p==='home'&&path==='/'));
 type User={id:string,email:string|null,dni:string|null,full_name:string|null,role:string,must_change_password:boolean};
-@Component({selector:'app-root',standalone:true,imports:[FormsModule,MatButtonModule,MatCardModule,MatFormFieldModule,MatInputModule,MatToolbarModule,MatSidenavModule,MatListModule,MatIconModule,MatProgressSpinnerModule,MatMenuModule,Market,ProductionAnalysis,DataCenter,FieldIntelligence,MorbidityExplorer,IpressProfile,HomeSummary,UsersAdmin],templateUrl:'./app/app.html'})
+@Component({selector:'app-root',standalone:true,imports:[FormsModule,MatButtonModule,MatCardModule,MatFormFieldModule,MatInputModule,MatToolbarModule,MatSidenavModule,MatListModule,MatIconModule,MatProgressSpinnerModule,MatMenuModule,Market,ProductionAnalysis,DataCenter,FieldIntelligence,MorbidityExplorer,IpressProfile,HomeSummary,UsersAdmin,PurchasePrices],templateUrl:'./app/app.html'})
 class App implements OnInit {
  user=signal<User|null>(null); loading=signal(true); busy=signal(false); error=signal(''); email=''; password='';
  /** Cambio de contraseña: obligatorio con contraseña temporal, opcional desde el menú de cuenta. */
